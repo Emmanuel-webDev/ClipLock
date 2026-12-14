@@ -1,0 +1,35 @@
+# Node state and keys — never commit these
+creator/
+brand/
+node1/
+node2/
+nodes/
+fiber-node/
+.fiber/
+ckb/key
+ckb/exported-key
+**/ckb/key
+**/ckb/exported-key
+*.key
+*.pem
+.env
+.env.*
+!.env.example
+
+# Binaries and archives
+fnn
+fnn.exe
+fnn-cli
+fnn-cli.exe
+ckb-cli
+ckb-cli.exe
+*.zip
+*.tar.gz
+
+# Deal packages contain encrypted clips; keep them out of the repo
+cliplock-deal*.json
+
+# Local noise
+node_modules/
+.DS_Store
+*.log
