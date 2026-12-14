@@ -3,148 +3,35 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ClipLock — pay for the clip, get the clip</title>
-  <meta name="description" content="Brands pay UGC creators for raw clips over the Nervos Fiber Network. The clip is encrypted, the key is locked in a hold invoice, and the brand only gets the file when the creator gets paid." />
-  <link rel="stylesheet" href="styles.css" />
+  <title>ClipLock — Non-custodial pay-for-delivery for UGC video</title>
+  <meta name="description" content="Brands lock payment in a Nervos Fiber Network hold invoice before a creator shoots. The creator delivers an encrypted clip, settles to get paid, and settlement reveals the decryption key." />
+  <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header>
-    <div class="brand-row">
-      <h1>🔐 ClipLock</h1>
-      <span class="badge">Fiber testnet</span>
-    </div>
-    <p class="tagline">
-      Brands pay UGC creators for raw clips without either side trusting the other.
-      The clip is encrypted in the browser, the decryption key is locked in a Fiber
-      hold invoice, and the brand only gets the file when the creator gets paid.
-    </p>
-
-    <div class="settings panel">
-      <label>
-        Mode
-        <select id="mode">
-          <option value="fiber">Fiber testnet — your two FNN v0.10.1 nodes</option>
-          <option value="hosted">Hosted demo — real Fiber testnet (custodial demo accounts)</option>
-        </select>
-      </label>
-      <label>
-        Creator node RPC
-        <span class="endpoint-row">
-          <input id="creator-rpc" value="http://localhost:8000/rpc/creator" spellcheck="false" />
-          <button type="button" class="small" id="check-creator">Check</button>
-        </span>
-        <span class="endpoint-status" id="creator-status"></span>
-      </label>
-      <label>
-        Brand node RPC
-        <span class="endpoint-row">
-          <input id="brand-rpc" value="http://localhost:8000/rpc/brand" spellcheck="false" />
-          <button type="button" class="small" id="check-brand">Check</button>
-        </span>
-        <span class="endpoint-status" id="brand-status"></span>
-      </label>
-      <p id="mode-note" class="note"></p>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand-link" href="/" data-nav>
+        <span class="logo">🔐 ClipLock</span>
+        <span class="badge">Fiber testnet</span>
+      </a>
+      <nav class="topnav">
+        <a href="/creator" data-nav>Creator</a>
+        <a href="/brand" data-nav>Brand</a>
+        <a href="/sandbox" class="nav-sandbox" data-nav>Judges' Sandbox</a>
+      </nav>
     </div>
   </header>
 
-  <section class="panel wide how">
-    <h2>How a commission runs</h2>
-    <ol class="flow">
-      <li><strong>Brief accepted.</strong> Creator creates a hold invoice for the agreed price.</li>
-      <li><strong>Funds locked.</strong> Brand pays the hold invoice. The creator sees the money held before shooting — it cannot be taken back quietly, and the creator cannot claim it yet.</li>
-      <li><strong>Clip delivered.</strong> Creator uploads the raw clip; it is encrypted in the browser and the brand sees a watermarked preview.</li>
-      <li><strong>Settle.</strong> Creator settles the invoice, claiming the payment and revealing the decryption key in the same action.</li>
-      <li><strong>Unlock.</strong> The brand's node returns the key from settlement; the raw clip decrypts.</li>
-    </ol>
-    <p class="hint">This page compresses the shoot into one sitting so the whole flow fits in a demo: upload stands in for delivery. The payment states are the real ones.</p>
-  </section>
+  <div id="app" class="container"></div>
 
-  <main>
-    <section class="panel" id="creator-panel">
-      <h2><span class="role">1</span> Creator</h2>
-      <label>
-        Raw clip (video file, up to ~50 MB for this demo)
-        <input id="clip-file" type="file" accept="video/*" />
-      </label>
-      <label>
-        Price (CKB, testnet)
-        <input id="price" type="number" value="10" min="0.01" max="10000" step="0.01" />
-      </label>
-      <label>
-        Brief / description
-        <input id="brief" value="UGC raw clip — skincare routine, 30s" maxlength="200" />
-      </label>
-      <button id="create-deal" disabled>Encrypt clip &amp; create hold invoice</button>
-      <dl class="facts" id="creator-facts"></dl>
-      <button id="export-deal" class="secondary" disabled>Download deal package for the brand</button>
-      <p class="hint">
-        The deal package holds the encrypted clip and the invoice — never the key.
-        Send it to the brand however you like. Your key (preimage) is kept in this
-        browser; if you clear site data before settling, the deal cannot complete
-        and the brand's locked funds return when the invoice expires.
-      </p>
-      <button id="settle" disabled>Settle invoice &amp; release the key</button>
-      <button id="cancel" class="danger" disabled>Cancel invoice (refund the brand)</button>
-      <p class="hint">
-        Settle only after the brand's payment shows as held. Settling claims the
-        payment and reveals the key in the same action. Cancelling rejects the
-        held payment and the funds return to the brand.
-      </p>
-      <label id="released-key-row" hidden>
-        Released key (preimage) — give this to the brand if their node cannot read it
-        <input id="released-key" readonly spellcheck="false" />
-      </label>
-    </section>
-
-    <section class="panel" id="brand-panel">
-      <h2><span class="role">2</span> Brand</h2>
-      <label>
-        Import a deal package from a creator
-        <input id="deal-file" type="file" accept="application/json,.json" />
-      </label>
-      <div id="preview-box">
-        <p class="hint" id="preview-empty">No clip yet. Create a deal on the left, or import one above — the watermarked preview appears here.</p>
-        <img id="poster" alt="Watermarked preview frame of the clip" hidden />
-        <video id="preview" controls muted playsinline hidden></video>
-        <div id="watermark" hidden>PREVIEW — ClipLock</div>
-      </div>
-      <dl class="facts" id="brand-facts"></dl>
-      <button id="pay" disabled>Pay hold invoice — funds lock, creator can't take them yet</button>
-      <label>
-        Released key (preimage) from the creator, after settlement
-        <input id="preimage-input" placeholder="0x… 64 hex characters" spellcheck="false" />
-      </label>
-      <button id="unlock" disabled>Verify key, decrypt &amp; download raw clip</button>
-      <p class="hint">
-        Paying locks funds in the hold invoice. The raw file decrypts only with
-        the key revealed at settlement, and ClipLock checks that key against the
-        invoice payment hash before decrypting.
-      </p>
-    </section>
-  </main>
-
-  <section class="panel wide">
-    <h2>Deal state</h2>
-    <ol id="steps">
-      <li data-step="encrypted">Brief accepted — clip encrypted, payment hash committed</li>
-      <li data-step="invoice">Hold invoice created on the creator node</li>
-      <li data-step="held">Brand paid — funds locked and held by Fiber</li>
-      <li data-step="settled">Creator delivered and settled — payment claimed, key revealed</li>
-      <li data-step="unlocked">Brand read the key from settlement and decrypted the raw clip</li>
-    </ol>
-    <pre id="log" aria-live="polite"></pre>
-  </section>
-
-  <footer>
+  <footer class="container footer">
     <p>
-      Built for the Nervos Fiber Network “Show Me the Use Case” hackathon.
-      Testnet only — testnet CKB has no real-world value. All normal modes use
-      real Fiber testnet hold invoices on FNN v0.10.1 nodes. In Hosted demo
-      mode, the server holds pre-funded custodial testnet demo accounts so
-      judges need no wallet. See README.md and SETUP.md in the repo.
+      ClipLock runs on Nervos Fiber Network <strong>testnet</strong> (FNN / fiber-js v0.10.1).
+      Testnet CKB has no real-world value. In Creator and Brand views, keys are generated and
+      encrypted locally in your browser and never touch our server.
     </p>
   </footer>
 
-  <script type="module" src="src/app.js"></script>
+  <script type="module" src="/src/app.js"></script>
 </body>
 </html>
