@@ -1,0 +1,20 @@
+{
+  "name": "cliplock",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Non-custodial pay-for-delivery for commissioned UGC video on the Nervos Fiber Network (testnet).",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "serve": "node scripts/serve.mjs",
+    "test": "node test/crypto.test.mjs && node test/vault.test.mjs && node test/deal.test.mjs && node test/relay.test.mjs && node test/demo-api.test.mjs"
+  },
+  "dependencies": {
+    "@nervosnetwork/fiber-js": "0.10.1",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

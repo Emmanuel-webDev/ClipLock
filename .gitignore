@@ -26,6 +26,11 @@ ckb-cli.exe
 *.zip
 *.tar.gz
 
+# Build output and runtime relay data
+dist/
+relay-data.json
+*.cliplock-wallet.json
+
 # Deal packages contain encrypted clips; keep them out of the repo
 cliplock-deal*.json
 
