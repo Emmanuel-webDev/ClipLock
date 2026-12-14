@@ -44,20 +44,32 @@ function with0x(hex) {
 export function formatFiberError(err) {
   const msg = String(err?.message ?? err ?? "unknown error");
   const lower = msg.toLowerCase();
+  if (lower.includes("wrong password")) {
+    return "Wrong password — check your wallet password and try again.";
+  }
+  if (lower.includes("not enough capacity") || lower.includes("insufficient capacity") || lower.includes("no live cells") || lower.includes("wallet not funded")) {
+    return "Wallet not funded — claim testnet CKB from the Pudge faucet and wait ~30 seconds for confirmation.";
+  }
   if (lower.includes("cannot reach") || lower.includes("no answer") || lower.includes("econnrefused") || lower.includes("failed to fetch")) {
-    return `Fiber node unreachable — make sure both FNN v0.10.1 nodes are running and the RPC URL is correct. (${msg})`;
+    return "Fiber node unreachable — make sure your Fiber node is running and connected.";
+  }
+  if (lower.includes("peer") && (lower.includes("unreachable") || lower.includes("not found") || lower.includes("dial") || lower.includes("connect"))) {
+    return "Peer unreachable — check that the peer address is online or connect via the public WSS testnet router.";
+  }
+  if (lower.includes("not ready") || lower.includes("collaborating") || lower.includes("awaiting")) {
+    return "Channel not ready yet — wait for the funding transaction to confirm (~1 minute on testnet).";
   }
   if (lower.includes("insufficient") || lower.includes("no path") || lower.includes("route") || lower.includes("balance") || lower.includes("liquidity")) {
-    return `Insufficient channel liquidity — the brand node needs a ChannelReady channel with enough outbound testnet CKB (remember the 100 CKB reserve per side). (${msg})`;
+    return "Insufficient channel liquidity — open or fund a channel with enough outbound testnet CKB (remember the 100 CKB protocol reserve per side).";
   }
   if (lower.includes("expired") || lower.includes("invoiceexpired")) {
-    return `Invoice expired — create a new hold invoice and ask the brand to pay again. (${msg})`;
+    return "Invoice expired — ask the creator to create a fresh deal link.";
   }
   if (lower.includes("preimage") || lower.includes("hash mismatch") || lower.includes("does not match")) {
-    return `Wrong preimage — the provided key does not match the invoice payment hash. (${msg})`;
+    return "Wrong preimage — the key does not match the invoice payment hash.";
   }
   if (lower.includes("invoicestillopen")) {
-    return `Invoice is still open — wait for the brand's payment to reach Received (funds held) before settling. (${msg})`;
+    return "Invoice is still open — wait until the brand's payment shows as Received (funds held) before settling.";
   }
   return msg;
 }
@@ -112,6 +124,29 @@ export class FnnRpc {
 
   nodeInfo() {
     return this.call("node_info");
+  }
+
+  listPeers() {
+    return this.call("list_peers");
+  }
+
+  connectPeer(address) {
+    return this.call("connect_peer", { address, save: true });
+  }
+
+  listChannels({ pubkey, includeClosed = false } = {}) {
+    return this.call("list_channels", {
+      ...(pubkey ? { pubkey } : {}),
+      include_closed: includeClosed,
+    });
+  }
+
+  openChannel({ pubkey, fundingAmountCkb, isPublic = false }) {
+    return this.call("open_channel", {
+      pubkey,
+      funding_amount: ckbToHexShannons(fundingAmountCkb),
+      public: isPublic,
+    });
   }
 
   // Hold invoice: hash only, the preimage never goes to the node here.
