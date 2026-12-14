@@ -1,34 +1,22 @@
-// ClipLock server: static files + restricted demo API + local RPC proxy.
-//
-//   node scripts/serve.mjs                 -> http://localhost:8000
-//   PORT=9000 node scripts/serve.mjs       -> custom port
-//   HOST=0.0.0.0 node scripts/serve.mjs    -> host it (demo API only)
-//
-// Two ways the page can reach Fiber nodes:
-//
-// 1. Demo API (/api/*) — the hosted-judge path. The server holds two
-//    pre-funded testnet FNN nodes (creator + brand) and exposes only the
-//    ClipLock flow: create hold invoice (capped amount), pay it, check
-//    status, settle with the preimage, cancel, read the revealed
-//    preimage. Raw FNN RPC is never exposed: it is unauthenticated and
-//    must stay on localhost. Demo accounts are custodial testnet accounts
-//    and the UI/README disclose that.
-//
-// 2. Raw RPC proxy (/rpc/creator, /rpc/brand) — local development only,
-//    so a page on localhost:8000 can call nodes on 127.0.0.1:8227/8237
-//    without CORS trouble. Enabled only when bound to localhost (the
-//    default), or with ALLOW_RAW_RPC_PROXY=1. Never enable it on a
-//    public host.
-//
-// Node endpoints default to creator 127.0.0.1:8227, brand 127.0.0.1:8237.
-// Override with CREATOR_RPC / BRAND_RPC.
+// ClipLock production server:
+//   - Static app (dist/ when built via Vite, otherwise project root) with
+//     COOP/COEP cross-origin isolation headers required by @nervosnetwork/fiber-js
+//   - Thin non-custodial deal relay (/relay/*) — never receives preimage or keys
+//   - Restricted judges' sandbox API (/api/*) — custodial testnet accounts for /sandbox only
+//   - Local dev RPC proxy (/rpc/creator, /rpc/brand) — localhost only, disabled on public binds
 
 import { createServer } from "node:http";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createDealRelay } from "./relay.mjs";
 
-const root = fileURLToPath(new URL("..", import.meta.url));
+const projectRoot = fileURLToPath(new URL("..", import.meta.url));
+const distDir = join(projectRoot, "dist");
+const staticRoot =
+  process.env.SERVE_ROOT || (existsSync(join(distDir, "index.html")) ? distDir : projectRoot);
+
 const port = Number(process.env.PORT || 8000);
 const host = process.env.HOST || "127.0.0.1";
 const creatorRpc = process.env.CREATOR_RPC || "http://127.0.0.1:8227";
@@ -41,7 +29,14 @@ const MAX_DEALS = Number(process.env.MAX_DEALS || 200);
 const RATE_LIMIT_PER_MIN = Number(process.env.RATE_LIMIT_PER_MIN || 60);
 const INVOICE_LIMIT_PER_MIN = Number(process.env.INVOICE_LIMIT_PER_MIN || 10);
 
-const deals = new Map(); // paymentHashHex -> { invoiceAddress, amountCkb, createdAt }
+const ISOLATION_HEADERS = {
+  "cross-origin-opener-policy": "same-origin",
+  "cross-origin-embedder-policy": "require-corp",
+};
+
+const handleRelay = createDealRelay();
+
+const deals = new Map(); // sandbox /api/* deals: paymentHashHex -> { invoiceAddress, amountCkb, createdAt }
 const rateBuckets = new Map(); // key -> { count, resetAt }
 
 function clientIp(req) {
@@ -133,17 +128,17 @@ async function handleApi(req, res, url) {
       const body = await readJsonBody(req);
       const amountCkb = Number(body.amountCkb);
       if (!Number.isFinite(amountCkb) || amountCkb <= 0 || amountCkb > MAX_DEMO_CKB) {
-        throw new Error(`demo amount must be between 0 and ${MAX_DEMO_CKB} CKB`);
+        throw new Error(`sandbox amount must be between 0 and ${MAX_DEMO_CKB} CKB`);
       }
       const paymentHashHex = cleanHash(body.paymentHashHex);
-      if (deals.size >= MAX_DEALS) throw new Error("demo deal limit reached, restart the server");
+      if (deals.size >= MAX_DEALS) throw new Error("sandbox deal limit reached, restart the server");
       const result = await fnn(creatorRpc, "new_invoice", {
         amount: "0x" + BigInt(Math.round(amountCkb * 1e8)).toString(16),
         currency: "Fibt",
         payment_hash: "0x" + paymentHashHex,
         hash_algorithm: "sha256",
-        expiry: "0x15180", // 24 hours
-        description: String(body.description ?? "ClipLock demo").slice(0, 639),
+        expiry: "0x15180",
+        description: String(body.description ?? "ClipLock sandbox").slice(0, 639),
       });
       deals.set(paymentHashHex, {
         invoiceAddress: result.invoice_address,
@@ -156,7 +151,7 @@ async function handleApi(req, res, url) {
     const invoiceMatch = url.pathname.match(/^\/api\/invoice\/([0-9a-fx]+)$/i);
     if (invoiceMatch && req.method === "GET") {
       const paymentHashHex = cleanHash(invoiceMatch[1]);
-      if (!deals.has(paymentHashHex)) throw new Error("unknown demo deal");
+      if (!deals.has(paymentHashHex)) throw new Error("unknown sandbox deal");
       const invoice = await fnn(creatorRpc, "get_invoice", {
         payment_hash: "0x" + paymentHashHex,
       });
@@ -166,7 +161,7 @@ async function handleApi(req, res, url) {
     const paymentMatch = url.pathname.match(/^\/api\/payment\/([0-9a-fx]+)$/i);
     if (paymentMatch && req.method === "GET") {
       const paymentHashHex = cleanHash(paymentMatch[1]);
-      if (!deals.has(paymentHashHex)) throw new Error("unknown demo deal");
+      if (!deals.has(paymentHashHex)) throw new Error("unknown sandbox deal");
       const payment = await fnn(brandRpc, "get_payment", {
         payment_hash: "0x" + paymentHashHex,
       });
@@ -180,7 +175,7 @@ async function handleApi(req, res, url) {
       const body = await readJsonBody(req);
       const paymentHashHex = cleanHash(body.paymentHashHex);
       const deal = deals.get(paymentHashHex);
-      if (!deal) throw new Error("unknown demo deal");
+      if (!deal) throw new Error("unknown sandbox deal");
       const result = await fnn(brandRpc, "send_payment", { invoice: deal.invoiceAddress });
       return sendJson(res, 200, { status: result?.status ?? null });
     }
@@ -189,7 +184,7 @@ async function handleApi(req, res, url) {
       const body = await readJsonBody(req);
       const paymentHashHex = cleanHash(body.paymentHashHex);
       const preimageHex = cleanHash(body.preimageHex);
-      if (!deals.has(paymentHashHex)) throw new Error("unknown demo deal");
+      if (!deals.has(paymentHashHex)) throw new Error("unknown sandbox deal");
       await fnn(creatorRpc, "settle_invoice", {
         payment_hash: "0x" + paymentHashHex,
         payment_preimage: "0x" + preimageHex,
@@ -200,12 +195,12 @@ async function handleApi(req, res, url) {
     if (url.pathname === "/api/cancel" && req.method === "POST") {
       const body = await readJsonBody(req);
       const paymentHashHex = cleanHash(body.paymentHashHex);
-      if (!deals.has(paymentHashHex)) throw new Error("unknown demo deal");
+      if (!deals.has(paymentHashHex)) throw new Error("unknown sandbox deal");
       await fnn(creatorRpc, "cancel_invoice", { payment_hash: "0x" + paymentHashHex });
       return sendJson(res, 200, { ok: true });
     }
 
-    return sendJson(res, 404, { error: "unknown demo API route" });
+    return sendJson(res, 404, { error: "unknown sandbox API route" });
   } catch (err) {
     return sendJson(res, 400, { error: err.message });
   }
@@ -239,6 +234,7 @@ const types = {
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8",
+  ".wasm": "application/wasm",
   ".json": "application/json",
   ".md": "text/markdown; charset=utf-8",
   ".png": "image/png",
@@ -246,21 +242,25 @@ const types = {
   ".svg": "image/svg+xml",
 };
 
+const SPA_ROUTES = [/^\/$/, /^\/creator(\/[^/]+)?$/, /^\/brand$/, /^\/deal\/[^/]+$/, /^\/sandbox$/];
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
+  if (url.pathname.startsWith("/relay/")) return handleRelay(req, res, url);
   if (url.pathname.startsWith("/api/")) return handleApi(req, res, url);
   if (url.pathname === "/rpc/creator" || url.pathname === "/rpc/brand") {
     if (!rawProxyEnabled) {
       return sendJson(res, 403, {
-        error: "raw RPC proxy is disabled on public hosts — use the demo API mode",
+        error: "raw RPC proxy is disabled on public hosts",
       });
     }
     return rawProxy(req, res, url.pathname === "/rpc/creator" ? creatorRpc : brandRpc);
   }
 
-  const pathname = url.pathname === "/" ? "/index.html" : url.pathname;
-  const filePath = normalize(join(root, pathname));
-  if (!filePath.startsWith(root)) {
+  const isSpaRoute = SPA_ROUTES.some((re) => re.test(url.pathname));
+  const pathname = isSpaRoute ? "/index.html" : url.pathname;
+  const filePath = normalize(join(staticRoot, pathname));
+  if (!filePath.startsWith(staticRoot)) {
     res.writeHead(403).end("forbidden");
     return;
   }
@@ -269,6 +269,7 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, {
       "content-type": types[extname(filePath)] || "application/octet-stream",
       "cache-control": "no-store",
+      ...ISOLATION_HEADERS,
     });
     res.end(body);
   } catch {
@@ -277,12 +278,14 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(port, host, () => {
-  console.log(`ClipLock running at http://${host}:${port}`);
-  console.log(`  demo API: /api/* -> creator ${creatorRpc}, brand ${brandRpc}`);
+  console.log(`ClipLock running at http://${host}:${port} (root: ${staticRoot})`);
+  console.log(`  deal relay (non-custodial): /relay/deals`);
+  console.log(`  judges' sandbox API (/sandbox): /api/* -> creator ${creatorRpc}, brand ${brandRpc}`);
   console.log(
     rawProxyEnabled
-      ? `  raw RPC proxy (local only): /rpc/creator, /rpc/brand`
+      ? `  raw RPC proxy (local dev only): /rpc/creator, /rpc/brand`
       : `  raw RPC proxy: disabled (public host)`,
   );
+  console.log("  COOP/COEP cross-origin isolation headers: enabled");
   console.log("Press Ctrl+C to stop.");
 });
