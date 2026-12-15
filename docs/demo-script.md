@@ -1,72 +1,41 @@
-# ClipLock demo video script (2–3 minutes)
+# Demo video script (2 to 3 minutes)
 
-Record with **two separate browser profiles** (Profile A = Creator, Profile B = Brand)
-to show the real non-custodial two-user product — not a side-by-side mockup.
+Record with two separate browser profiles: Profile A for the creator and Profile B for the brand. Show real testnet payments, not mock mode. Keep the status stepper visible in every shot.
 
 Before recording:
-- Run `.\run.ps1` (or `node scripts/serve.mjs`) so `http://localhost:8000` is live with COOP/COEP headers.
-- Have two browser profiles ready side-by-side on screen (or switch cleanly between them):
-  - **Profile A (Creator):** unlocked wallet, funded on testnet, ready on `/creator`.
-  - **Profile B (Brand):** unlocked wallet, funded on testnet with a `ChannelReady` channel (or open it live if you want to show the channel setup card).
-- Have one real short UGC `.mp4` clip ready (5–15 seconds, under 50 MB).
-- Price the clip at **10 CKB** so channel balances move by a clean round number.
+- Start `node scripts/serve.mjs` so `http://localhost:8000` is running.
+- Profile A (`/creator`): wallet unlocked, funded, channel `ChannelReady`.
+- Profile B (`/brand`): wallet unlocked, funded, channel `ChannelReady`.
+- Have one short `.mp4` clip ready (5 to 15 seconds, under 50 MB). Price the deal at 10 CKB so balances move by a round number.
 
-## 0:00–0:25 — The problem & role choice
+[YOUR NOTE: Adjust the spoken lines below so they sound natural in your own voice.]
 
-Screen: `http://localhost:8000` landing page ("I'm a Creator" / "I'm a Brand").
+## 0:00 to 0:25 — The problem
 
-Say: "I make UGC for brands. The hardest part isn't shooting the clip — it's
-getting paid without either side trusting the other. If I send the raw clip
-first, the brand can ghost me. If the brand pays upfront, they're paying for
-work they haven't seen. ClipLock fixes that with a non-custodial Nervos Fiber
-hold invoice — each user runs their own Fiber wallet right in the browser."
+Screen: `http://localhost:8000` landing page showing "I'm a creator" and "I'm a brand".
 
-## 0:25–0:55 — Creator creates a shareable deal link (Profile A)
+Say: "When a brand hires me to shoot a short UGC clip, neither of us wants to go first. If I send the raw video before payment, I can get ghosted. If the brand pays upfront, they are paying for footage they have not seen. ClipLock fixes the order of steps using a Nervos Fiber hold invoice, with each person running their own wallet in the browser."
 
-Screen: Profile A clicks **Open Creator Workspace** (`/creator`). Show the local
-wallet bar (CKB testnet address, on-chain balance, channel balance, encrypted
-backup button). Enter brief + **10 CKB**, click **Create Hold Invoice & Shareable
-Deal Link**. Copy the `/deal/<id>` link.
+## 0:25 to 0:55 — Creator makes a deal link (Profile A)
 
-Say: "As the creator, my keys are generated and encrypted locally in my browser
-— they never touch the server. When I create a deal, ClipLock generates a random
-32-byte secret locally and commits only its SHA-256 hash to a Fiber hold invoice.
-I get a deal link to send the brand."
+Screen: Profile A on `/creator`. Show the wallet bar with CKB testnet address and channel balance. Enter a brief and 10 CKB, then click create. Copy the `/deal/<id>` link.
 
-## 0:55–1:25 — Brand opens deal link & locks funds (Profile B)
+Say: "My keys live encrypted in my browser and never go to the server. When I create a deal, the browser generates a random 32-byte secret and commits only its SHA-256 hash to a Fiber hold invoice. I get a link to send to the brand."
 
-Screen: Switch to Profile B (Brand). Paste the `/deal/<id>` link. Brand sees
-only the Brand workspace: brief, 10 CKB price, creator pubkey, and channel
-balance. Click **Lock 10 CKB in Hold Invoice**. Switch back to Profile A and
-show the status automatically update to **Funds locked in Fiber (Received)**.
+## 0:55 to 1:25 — Brand locks payment (Profile B)
 
-Say: "The brand opens the link on their own browser, reviews the brief, and
-locks 10 testnet CKB in the hold invoice. On my creator screen, the deal flips
-to Received — I can see the funds are locked before I upload anything, and if
-the deal falls through, cancelling refunds the brand."
+Screen: Profile B opens the `/deal/<id>` link. Show the brief, 10 CKB price, and channel balance. Click "Lock 10 CKB in Hold Invoice". Switch to Profile A and show the stepper move to "Funds locked".
 
-## 1:25–2:05 — Encrypted delivery, atomic settle & unlock
+Say: "The brand opens the link on their own browser and pays the hold invoice. Funds lock in Fiber. On my screen the deal moves to Funds locked, so I know the money is committed before I upload anything. If we cancel here, the funds return to the brand."
 
-Screen: Profile A uploads the raw `.mp4` clip. It encrypts in-browser and
-uploads only ciphertext + a watermarked poster. Switch briefly to Profile B to
-show the watermarked preview. Back on Profile A, click **Settle Invoice & Get
-Paid (10 CKB)**. Status flips to **Paid** and creator channel balance goes up
-by 10 CKB. Switch to Profile B and click **Verify Key, Decrypt & Download Raw
-Clip**. Open the downloaded file and play a few seconds with no watermark.
+## 1:25 to 2:05 — Deliver, settle, and unlock
 
-Say: "The raw clip is encrypted in my browser under a key derived from the hold
-invoice secret — the relay server never sees the key or the raw video. When I
-settle, Fiber pays me 10 CKB and reveals the exact preimage to the brand's own
-Fiber node in the same action. The brand verifies the hash, decrypts, and
-downloads the clean raw clip."
+Screen: Profile A selects the raw `.mp4` clip and uploads it. Switch briefly to Profile B to show the watermarked preview frame. Back on Profile A, click "Settle Invoice & Get Paid (10 CKB)". Show the stepper move to Settled and the creator channel balance increase by 10 CKB. Switch to Profile B and click "Verify Key, Decrypt & Download Raw Clip". Open the downloaded file and play a few seconds with no watermark.
 
-## 2:05–2:35 — Honest limits & close
+Say: "The clip encrypts in my browser using a key derived from the hold invoice secret. The relay server only sees ciphertext and a watermarked preview. When I settle, I claim the 10 testnet CKB and reveal the preimage in the same action. The brand's Fiber node reads that preimage from settlement, checks it against the invoice hash, and decrypts the raw video."
 
-Screen: Briefly show the wallet balances before/after (brand -10 CKB, creator
-+10 CKB) and mention `/sandbox` for judges.
+## 2:05 to 2:35 — Limits and close
 
-Say: "This is live on Nervos Fiber testnet using v0.10.1. Two honest limits: if
-a creator neither settles nor cancels, funds can stay locked for hours until
-expiry; and pricing is testnet CKB today until UDT stablecoin channels replace
-it. Judges who want to test in two minutes without funding wallets can also use
-the clearly labelled custodial `/sandbox` route. That is ClipLock."
+Screen: Show updated balances on both profiles (brand down 10 CKB, creator up 10 CKB). Mention `/sandbox`.
+
+Say: "Everything here ran on Nervos Fiber testnet v0.10.1. Two honest limits: if a creator neither settles nor cancels, funds can stay locked for hours until expiry, and pricing is testnet CKB until stablecoin channels replace it. Judges who want to test in two minutes without funding wallets can use `/sandbox`. That is ClipLock."
