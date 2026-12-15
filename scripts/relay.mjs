@@ -103,10 +103,12 @@ export function createDealRelay({
   }
 
   function publicDealView(record) {
-    if (record.status === "created" && Date.now() > record.expiresAt) {
+    const now = Date.now();
+    if (record.status === "created" && now > record.expiresAt) {
       record.status = "expired";
-      record.events.push({ status: "expired", at: new Date().toISOString(), note: "Deal expired" });
+      record.events.push({ status: "expired", at: new Date(now).toISOString(), note: "Deal expired" });
     }
+    const PRESENCE_TTL_MS = 25_000;
     return {
       id: record.id,
       brief: record.brief,
@@ -121,6 +123,12 @@ export function createDealRelay({
       invoiceAddress: record.invoiceAddress,
       status: record.status,
       events: record.events,
+      presence: {
+        creatorOnline: Boolean(record.creatorLastSeenAt && now - record.creatorLastSeenAt < PRESENCE_TTL_MS),
+        brandOnline: Boolean(record.brandLastSeenAt && now - record.brandLastSeenAt < PRESENCE_TTL_MS),
+        creatorLastSeenAt: record.creatorLastSeenAt ? new Date(record.creatorLastSeenAt).toISOString() : null,
+        brandLastSeenAt: record.brandLastSeenAt ? new Date(record.brandLastSeenAt).toISOString() : null,
+      },
       hasClip: Boolean(record.clip),
       clipMeta: record.clip
         ? {
@@ -209,6 +217,8 @@ export function createDealRelay({
           invoiceAddress,
           status: "created",
           events: [{ status: "created", at: new Date(now).toISOString(), note: "Hold invoice created" }],
+          creatorLastSeenAt: now,
+          brandLastSeenAt: null,
           clip: null,
           posterDataUrl: null,
         };
@@ -217,7 +227,7 @@ export function createDealRelay({
       }
 
       // Match /relay/deals/:id[/sub]
-      const match = url.pathname.match(/^\/relay\/deals\/([0-9a-f]{6,32})(?:\/(deliver|clip|status|events))?$/i);
+      const match = url.pathname.match(/^\/relay\/deals\/([0-9a-f]{6,32})(?:\/(deliver|clip|status|events|heartbeat))?$/i);
       if (!match) {
         return sendJson(res, 404, { error: "Unknown relay route." });
       }
@@ -292,6 +302,20 @@ export function createDealRelay({
         };
         record.posterDataUrl = posterDataUrl;
         transition(record, "delivered", "Encrypted clip and watermarked preview uploaded");
+        return sendJson(res, 200, { deal: publicDealView(record) });
+      }
+
+      // POST /relay/deals/:id/heartbeat — browser node online presence
+      if (sub === "heartbeat" && req.method === "POST") {
+        const body = await readJsonBody(req, 4_096);
+        const role = String(body.role ?? "").trim().toLowerCase();
+        if (role !== "creator" && role !== "brand") {
+          throw new Error("Heartbeat role must be 'creator' or 'brand'.");
+        }
+        const now = Date.now();
+        if (role === "creator") record.creatorLastSeenAt = now;
+        else record.brandLastSeenAt = now;
+        broadcast(record);
         return sendJson(res, 200, { deal: publicDealView(record) });
       }
 

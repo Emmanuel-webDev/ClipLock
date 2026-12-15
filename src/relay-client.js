@@ -70,6 +70,13 @@ export class RelayClient {
     });
   }
 
+  heartbeat(id, role) {
+    return this.request(`/relay/deals/${encodeURIComponent(id)}/heartbeat`, {
+      method: "POST",
+      body: JSON.stringify({ role }),
+    });
+  }
+
   subscribe(id, onDeal) {
     if (typeof EventSource === "undefined") return () => {};
     const es = new EventSource(`${this.base}/relay/deals/${encodeURIComponent(id)}/events`);

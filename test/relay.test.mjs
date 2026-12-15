@@ -78,7 +78,15 @@ try {
   });
   assert.equal(r.status, 400);
 
-  // 5. Transition created -> funded.
+  // 5. Heartbeat marks brand online; transition created -> funded.
+  r = await req(`/relay/deals/${id}/heartbeat`, {
+    method: "POST",
+    body: JSON.stringify({ role: "brand" }),
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.deal.presence.brandOnline, true);
+  assert.equal(r.body.deal.presence.creatorOnline, true);
+
   r = await req(`/relay/deals/${id}/status`, {
     method: "POST",
     body: JSON.stringify({ status: "funded", note: "Hold invoice Received" }),
