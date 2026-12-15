@@ -1,26 +1,37 @@
 // Browser-embedded Fiber Network node wrapper around @nervosnetwork/fiber-js@0.10.1.
 //
-// Runs a real non-custodial Fiber WASM node inside the user's browser using
-// Web Workers + IndexedDB. Connects outbound over WSS to public Fiber testnet
-// routing peers so browser users need no local daemon or server-side custody.
+// Browser/WASM nodes cannot accept inbound connections. Instead, both creator
+// and brand connect outbound over WSS to the public testnet relay `bottle`,
+// set announce_listening_addr: false, and each opens their own channel (>= 500
+// CKB auto-accept threshold) to `bottle`. Payments route through `bottle`,
+// falling back to `bottle` as a trampoline hop if gossip routing fails.
 
 import { Fiber } from "@nervosnetwork/fiber-js";
 import { parseDocument } from "yaml";
 import { ckbToHexShannons, DEFAULT_EXPIRY_SECONDS } from "./fiber.js";
 
 export const TESTNET_CKB_RPC = "https://testnet.ckbapp.dev/";
+
+export const BOTTLE_WSS_ADDR =
+  "/dns4/bottle.fiber.channel/tcp/443/wss/p2p/QmXen3eUHhywmutEzydCsW4hXBoeVmdET2FJvMX69XJ1Eo";
+export const BOTTLE_PUBKEY =
+  "02b6d4e3ab86a2ca2fad6fae0ecb2e1e559e0b911939872a90abdda6d20302be71";
+
 export const TESTNET_WSS_BOOTNODES = [
+  BOTTLE_WSS_ADDR,
   "/dns4/thrall.fiber.channel/tcp/443/wss/p2p/Qmes1EBD4yNo9Ywkfe6eRw9tG1nVNGLDmMud1xJMsoYFKy",
   "/dns4/onyxia.fiber.channel/tcp/443/wss/p2p/QmdyQWjPtbK4NWWsvy8s69NGJaQULwgeQDT5ZpNDrTNaeV",
 ];
-export const PUBLIC_WSS_ROUTER_PUBKEY =
-  "024714ca19abea4ddc0f3863ffdfb2e2cee76af87c477de4bc67c74a83f8140042";
 
+// Public testnet relays auto-accept channels funded with at least 500 CKB.
+// Users need ~562 CKB on-chain (500 CKB channel + ~61 CKB change cell + fees).
 export const CHANNEL_RESERVE_CKB = 100;
+export const AUTO_ACCEPT_CHANNEL_CKB = 500;
+export const RECOMMENDED_WALLET_CKB = 562;
 
 export function recommendedFundingCkb(dealPriceCkb) {
   const price = Math.max(1, Number(dealPriceCkb) || 10);
-  return Math.max(200, Math.ceil(price + CHANNEL_RESERVE_CKB + 20));
+  return Math.max(AUTO_ACCEPT_CHANNEL_CKB, Math.ceil(price + CHANNEL_RESERVE_CKB + 20));
 }
 
 export function usableAfterReserveCkb(fundingCkb) {
@@ -29,6 +40,7 @@ export function usableAfterReserveCkb(fundingCkb) {
 
 export function summarizeChannels(channels = []) {
   let usableLocalCkb = 0;
+  let remoteCkb = 0;
   let offeredTlcCkb = 0;
   let receivedTlcCkb = 0;
   let readyCount = 0;
@@ -36,6 +48,7 @@ export function summarizeChannels(channels = []) {
   for (const ch of channels) {
     const state = ch?.state?.state_name ?? ch?.state ?? "";
     const local = Number(BigInt(ch?.local_balance || "0x0")) / 1e8;
+    const remote = Number(BigInt(ch?.remote_balance || "0x0")) / 1e8;
     const offered = Number(BigInt(ch?.offered_tlc_balance || "0x0")) / 1e8;
     const received = Number(BigInt(ch?.received_tlc_balance || "0x0")) / 1e8;
     offeredTlcCkb += offered;
@@ -43,11 +56,12 @@ export function summarizeChannels(channels = []) {
     if (state === "ChannelReady" || state === "CHANNEL_READY") {
       readyCount += 1;
       usableLocalCkb += local;
+      remoteCkb += remote;
     } else if (!String(state).toLowerCase().includes("closed")) {
       pendingCount += 1;
     }
   }
-  return { usableLocalCkb, offeredTlcCkb, receivedTlcCkb, readyCount, pendingCount };
+  return { usableLocalCkb, remoteCkb, offeredTlcCkb, receivedTlcCkb, readyCount, pendingCount };
 }
 
 function with0x(hex) {
@@ -85,6 +99,8 @@ export class BrowserFiberNode {
     );
     this.fiber = fiber;
     this.started = true;
+    // Proactively ensure connection to bottle WSS relay.
+    await this.fiber.connectPeer({ address: BOTTLE_WSS_ADDR, save: true }).catch(() => {});
     return this.nodeInfo();
   }
 
@@ -125,7 +141,7 @@ export class BrowserFiberNode {
     });
   }
 
-  async openChannel({ pubkey, fundingAmountCkb, isPublic = false }) {
+  async openChannel({ pubkey = BOTTLE_PUBKEY, fundingAmountCkb = AUTO_ACCEPT_CHANNEL_CKB, isPublic = false } = {}) {
     this._requireStarted();
     return this.fiber.openChannel({
       pubkey,
@@ -134,7 +150,8 @@ export class BrowserFiberNode {
     });
   }
 
-  // Hold invoice: payment_hash only, preimage stays strictly in the creator's browser.
+  // Hold invoice: payment_hash only, sha256, trampoline-compatible (v0.10.1 default features).
+  // Verified against @nervosnetwork/fiber-js@0.10.1: invokeCommand("new_invoice", [params]).
   async createHoldInvoice({
     amountCkb,
     paymentHashHex,
@@ -162,9 +179,29 @@ export class BrowserFiberNode {
     return this.fiber.getInvoice({ payment_hash: with0x(paymentHashHex) });
   }
 
+  // Try standard gossip routing first; if routing fails, automatically retry
+  // with `bottle` as a trampoline hop (`trampoline_hops: [BOTTLE_PUBKEY]`).
   async payInvoice(invoiceAddress) {
     this._requireStarted();
-    return this.fiber.sendPayment({ invoice: invoiceAddress });
+    try {
+      const res = await this.fiber.sendPayment({ invoice: invoiceAddress });
+      if (res?.status !== "Failed") return { ...res, routing: "gossip" };
+      throw new Error(res.failed_error || "gossip route failed");
+    } catch (firstErr) {
+      const msg = String(firstErr?.message ?? firstErr).toLowerCase();
+      const isRoutingErr =
+        msg.includes("path") ||
+        msg.includes("route") ||
+        msg.includes("not found") ||
+        msg.includes("failed") ||
+        msg.includes("graph");
+      if (!isRoutingErr) throw firstErr;
+      const res = await this.fiber.sendPayment({
+        invoice: invoiceAddress,
+        trampoline_hops: [BOTTLE_PUBKEY],
+      });
+      return { ...res, routing: "trampoline:bottle" };
+    }
   }
 
   async getPayment(paymentHashHex) {
@@ -172,6 +209,9 @@ export class BrowserFiberNode {
     return this.fiber.getPayment({ payment_hash: with0x(paymentHashHex) });
   }
 
+  // Verified against @nervosnetwork/fiber-js@0.10.1 dist/index.js:
+  // Fiber wrapper has no settleInvoice method, but WASM exports k.settle_invoice(E)
+  // invoked via invokeCommand("settle_invoice", [{ payment_hash, payment_preimage }]).
   async settleInvoice(paymentHashHex, preimageHex) {
     this._requireStarted();
     return this.fiber.invokeCommand("settle_invoice", [
