@@ -4,7 +4,7 @@ Pay for the clip, get the clip.
 
 ClipLock is a pay-for-delivery web app for commissioned UGC video on the Nervos Fiber Network (testnet). Brands lock payment in a Fiber hold invoice before a creator delivers raw footage. Creators encrypt the file in the browser, settle the invoice to claim payment, and settlement reveals the decryption key to the brand.
 
-[YOUR NOTE: Add one or two sentences here in your own words about why you built ClipLock and your experience getting paid for UGC.]
+I built ClipLock from my own experience making UGC for international brands outside Africa and other regions poorly served by standard payment gateways. Too often you agree on a brief over chat, start shooting, and two days in the brand goes quiet before anything is paid. ClipLock puts clear rules in place for both sides: creators see payment locked before they deliver, and brands only release that payment when they receive the decryption key for the raw file.
 
 ## How the hold invoice flow works
 
