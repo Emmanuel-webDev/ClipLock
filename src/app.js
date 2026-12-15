@@ -477,7 +477,21 @@ function renderCreator(dealId = null) {
     try {
       deal = (await relay.getDeal(dealId)).deal;
     } catch (err) {
-      bodyEl.innerHTML = `<div class="banner bad">${esc(err.message)}</div>`;
+      // Remove stale deal from local recent list so the user isn't stuck on it.
+      const all = loadCreatorSecrets();
+      if (all[dealId]) {
+        delete all[dealId];
+        localStorage.setItem(CREATOR_DEALS_KEY, JSON.stringify(all));
+      }
+      bodyEl.innerHTML = `
+        <div class="panel">
+          <h3>Deal link not found or expired</h3>
+          <p class="hint">
+            This deal is no longer active on the server (it may have expired or been cleared during a server restart).
+          </p>
+          <a class="btn" href="/creator" data-nav>Create a new deal</a>
+        </div>
+      `;
       return;
     }
 
@@ -775,7 +789,20 @@ function renderBrand(dealId = null) {
       deal = (await relay.getDeal(dealId)).deal;
       saveBrandDeal(deal);
     } catch (err) {
-      bodyEl.innerHTML = `<div class="banner bad">${esc(err.message)}</div>`;
+      const all = loadBrandDeals();
+      if (all[dealId]) {
+        delete all[dealId];
+        localStorage.setItem(BRAND_DEALS_KEY, JSON.stringify(all));
+      }
+      bodyEl.innerHTML = `
+        <div class="panel">
+          <h3>Deal link not found or expired</h3>
+          <p class="hint">
+            This deal is no longer active on the server. Ask the creator for a fresh deal link or open another deal.
+          </p>
+          <a class="btn" href="/brand" data-nav>Open another deal</a>
+        </div>
+      `;
       return;
     }
 
