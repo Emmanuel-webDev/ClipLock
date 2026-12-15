@@ -16,14 +16,21 @@ settlement itself reveals the decryption key to the brand's Fiber node.
 ClipLock separates the Creator and Brand experiences across devices. There
 are no side-by-side demo panels in the product.
 
-1. **Non-custodial browser wallet.** On `/creator` or `/brand`, each user
-   runs their own Fiber node directly in the browser via
-   `@nervosnetwork/fiber-js@0.10.1` (WebAssembly + IndexedDB), connected to
-   public Fiber testnet WSS routing peers. Keys are generated locally,
-   encrypted with the user's password (`PBKDF2-SHA256` + `AES-GCM-256`),
-   and stored only on that device. Users can export and restore an encrypted
-   `.cliplock-wallet.json` backup at any time. Power users can also connect
-   their own local/remote FNN v0.10.1 node by RPC under **Advanced**.
+1. **Non-custodial browser wallet & `bottle` WSS relay.** On `/creator` or
+   `/brand`, each user runs their own Fiber node directly in the browser via
+   `@nervosnetwork/fiber-js@0.10.1` (WebAssembly + IndexedDB). Because
+   browser WASM nodes cannot accept inbound connections, both creator and
+   brand connect outbound over WSS to the public testnet relay **`bottle`**
+   (`/dns4/bottle.fiber.channel/tcp/443/wss/p2p/QmXen3eUHhywmutEzydCsW4hXBoeVmdET2FJvMX69XJ1Eo`,
+   `announce_listening_addr: false`), and each opens their own channel to
+   `bottle`. Public relays auto-accept channels funded with at least **500
+   CKB**, so each side needs roughly **562 testnet CKB** on-chain (500 CKB
+   channel + ~61 CKB change cell + fees; one Pudge faucet claim provides
+   10,000 testnet CKB). Keys are generated locally, encrypted with the
+   user's password (`PBKDF2-SHA256` + `AES-GCM-256`), and stored only on
+   that device, with encrypted `.cliplock-wallet.json` backup export and
+   restore. Power users can also connect their own local/remote FNN v0.10.1
+   node by RPC under **Advanced**.
 2. **Creator creates a deal link (`/creator`).** The creator enters the
    brief, price (testnet CKB), and deadline. ClipLock generates a random
    32-byte preimage locally, computes `payment_hash = SHA-256(preimage)`,
@@ -31,11 +38,15 @@ are no side-by-side demo panels in the product.
    the public deal metadata and invoice to the thin deal relay to produce a
    shareable link (`/deal/<id>`).
 3. **Brand opens the link and locks funds (`/deal/<id>`).** The brand
-   reviews the brief and price, funds a Fiber channel if needed (the UI
-   accounts for Fiber's 100 CKB per-side channel reserve), and pays the
-   hold invoice. Funds lock in Fiber (`Received`) — the creator sees
+   reviews the brief and price, opens their own 500+ CKB channel to
+   `bottle` if needed (the UI accounts for Fiber's 100 CKB per-side channel
+   reserve and ~562 CKB on-chain requirement), and pays the hold invoice
+   (automatically falling back to `bottle` as a trampoline hop if gossip
+   routing fails). Funds lock in Fiber (`Received`) — the creator sees
    payment guaranteed before uploading, and the brand cannot silently claw
-   it back.
+   it back. Both browser tabs must stay open through lock, settle, and
+   unlock; a live presence banner warns immediately if either side goes
+   offline.
 4. **Encrypted delivery.** Once `Received` is confirmed on the creator's
    node, the creator selects the raw clip. It is encrypted in-browser with
    AES-GCM using a key derived from the preimage (`SHA-256(preimage ||
@@ -77,13 +88,15 @@ are no side-by-side demo panels in the product.
   that the raw clip matches the brief's subjective quality. Today the brand
   sees a burned-in watermarked poster frame; server-side low-resolution
   watermarked video rendering is on the roadmap.
-- **Browser P2P & inbound liquidity:** Browser WASM nodes cannot listen on
-  raw TCP/WSS sockets directly; they connect outbound over WSS to public
-  testnet routing peers (`thrall.fiber.channel`, `onyxia.fiber.channel`).
-  Opening a channel requires 100 CKB reserve per side, and creator inbound
-  liquidity over multi-hop public routing is a real production problem to
-  solve (e.g. via an LSP). Power users running a reachable FNN v0.10.1 node
-  can accept direct brand channels via the deal link.
+- **Browser P2P, stay-online requirement & inbound liquidity:** Browser
+  WASM nodes cannot listen on raw TCP/WSS sockets directly, so both sides
+  connect outbound over WSS to `bottle.fiber.channel` and open their own
+  500+ CKB channels (~562 CKB on-chain each). A closed browser tab means
+  that node is offline, so both tabs must remain open through lock,
+  settle, and unlock (the UI displays live online/offline presence instead
+  of hanging). Opening a channel also locks a 100 CKB reserve per side,
+  and automated creator inbound liquidity (LSP) is a production roadmap
+  item.
 - **Testnet CKB pricing:** Prices are in testnet CKB. Production UGC
   commissions need stablecoin (UDT/RUSD) channels so creators quote in USD.
 

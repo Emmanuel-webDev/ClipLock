@@ -21,8 +21,10 @@ import {
 } from "./fiber.js";
 import {
   CHANNEL_RESERVE_CKB,
-  PUBLIC_WSS_ROUTER_PUBKEY,
-  TESTNET_WSS_BOOTNODES,
+  BOTTLE_WSS_ADDR,
+  BOTTLE_PUBKEY,
+  AUTO_ACCEPT_CHANNEL_CKB,
+  RECOMMENDED_WALLET_CKB,
   recommendedFundingCkb,
   usableAfterReserveCkb,
 } from "./browser-fiber.js";
@@ -135,6 +137,18 @@ function renderTimelineHtml(status) {
         .join("")}
     </ul>
   `;
+}
+
+function renderPresenceBanner(deal, myRole) {
+  const otherRole = myRole === "creator" ? "brand" : "creator";
+  const otherOnline = myRole === "creator" ? deal.presence?.brandOnline : deal.presence?.creatorOnline;
+  const otherLabel = otherRole === "creator" ? "Creator" : "Brand";
+  const terminal = deal.status === "unlocked" || deal.status === "cancelled" || deal.status === "expired";
+  if (terminal) return "";
+  if (!otherOnline) {
+    return `<div class="banner warn"><strong>${otherLabel} browser node appears offline.</strong> Both pages must stay open through lock, settle, and unlock — a closed browser node cannot route or settle Fiber payments. Keep this tab open and ask the ${otherRole} to open their ClipLock tab.</div>`;
+  }
+  return `<div class="banner ok"><strong>${otherLabel} node is online.</strong> Keep both browser tabs open through lock, settle, and unlock.</div>`;
 }
 
 export function navigate(path) {
@@ -351,6 +365,7 @@ function renderCreator(dealId = null) {
       const canCancel = (d.status === "created" || d.status === "funded" || d.status === "delivered") && Boolean(secret?.creatorToken);
 
       bodyEl.innerHTML = `
+        ${renderPresenceBanner(d, "creator")}
         <div class="panel">
           <h2>Deal #${esc(d.id)} — ${esc(d.priceCkb)} CKB</h2>
           <p class="hint">Share this link with the brand. They open it on their own device and see only the Brand view.</p>
@@ -494,9 +509,18 @@ function renderCreator(dealId = null) {
 
     renderDealPanel(deal);
 
-    // Live updates: SSE from relay + polling creator's own Fiber node to detect Received!
+    // Live updates: SSE from relay + heartbeat + polling creator's own Fiber node
+    relay.heartbeat(dealId, "creator").catch(() => {});
+    const hbTimer = setInterval(() => {
+      if (wallet.node) relay.heartbeat(dealId, "creator").catch(() => {});
+    }, 10_000);
+
     const unsubSse = relay.subscribe(dealId, (updated) => {
-      if (updated.status !== deal.status || updated.hasClip !== deal.hasClip) {
+      if (
+        updated.status !== deal.status ||
+        updated.hasClip !== deal.hasClip ||
+        updated.presence?.brandOnline !== deal.presence?.brandOnline
+      ) {
         deal = updated;
         renderDealPanel(deal);
       }
@@ -529,6 +553,7 @@ function renderCreator(dealId = null) {
     stopDealWatch = () => {
       unsubSse();
       clearInterval(pollTimer);
+      clearInterval(hbTimer);
     };
   };
 
@@ -600,7 +625,12 @@ function renderBrand(dealId = null) {
       const canPay = wallet.node && d.status === "created" && hasEnoughLiquidity;
       const canUnlock = wallet.node && (d.status === "settled" || d.status === "unlocked");
 
+      const useDirectPeer = wallet.mode === "rpc" && Boolean(d.creatorPeerAddr);
+      const defaultPeerAddr = useDirectPeer ? d.creatorPeerAddr : BOTTLE_WSS_ADDR;
+      const defaultTargetPubkey = useDirectPeer ? d.creatorPubkey : BOTTLE_PUBKEY;
+
       bodyEl.innerHTML = `
+        ${renderPresenceBanner(d, "brand")}
         <div class="panel">
           <h2>Commission Deal #${esc(d.id)} — ${esc(d.priceCkb)} CKB</h2>
           ${renderTimelineHtml(d.status)}
@@ -608,7 +638,6 @@ function renderBrand(dealId = null) {
             <dt>Brief</dt><dd>${esc(d.brief)}</dd>
             ${d.deadline ? `<dt>Deadline</dt><dd>${esc(d.deadline)}</dd>` : ""}
             <dt>Creator Node Pubkey</dt><dd>${esc(d.creatorPubkey)}</dd>
-            ${d.creatorPeerAddr ? `<dt>Creator Peer Address</dt><dd>${esc(d.creatorPeerAddr)}</dd>` : ""}
             <dt>Payment Hash</dt><dd>${esc(d.paymentHash)}</dd>
             <dt>Hold Invoice</dt><dd>${esc(d.invoiceAddress)}</dd>
           </dl>
@@ -618,23 +647,25 @@ function renderBrand(dealId = null) {
         ${
           wallet.node && d.status === "created" && !hasEnoughLiquidity
             ? `<div class="panel">
-                <h3>Open &amp; Fund a Fiber Channel</h3>
+                <h3>Open &amp; Fund Your Channel to <code>bottle</code></h3>
                 <p class="hint">
-                  You need at least <strong>${esc(d.priceCkb)} CKB</strong> usable channel balance to lock this payment.
-                  Fiber reserves <strong>${CHANNEL_RESERVE_CKB} CKB</strong> per channel side, so funding
+                  Browser nodes connect outbound over WSS to the public testnet relay <code>bottle.fiber.channel</code>
+                  (auto-accepts channels of at least <strong>${AUTO_ACCEPT_CHANNEL_CKB} CKB</strong>; keep roughly
+                  <strong>${RECOMMENDED_WALLET_CKB} CKB</strong> on-chain for channel + change cell + fees).
+                  Fiber reserves <strong>${CHANNEL_RESERVE_CKB} CKB</strong> per side, so funding
                   <strong>${recFund} CKB</strong> gives you <strong>${usableAfterReserveCkb(recFund)} CKB</strong> usable.
                 </p>
                 <div class="grid-2">
                   <label>
-                    Channel funding amount (CKB)
-                    <input id="b-fund-amt" type="number" value="${recFund}" min="200" step="10" />
+                    Channel funding amount (CKB, min ${AUTO_ACCEPT_CHANNEL_CKB})
+                    <input id="b-fund-amt" type="number" value="${recFund}" min="${AUTO_ACCEPT_CHANNEL_CKB}" step="10" />
                   </label>
                   <label>
-                    Target peer
-                    <input id="b-target-peer" value="${esc(d.creatorPeerAddr || TESTNET_WSS_BOOTNODES[0])}" spellcheck="false" />
+                    Relay peer (WSS)
+                    <input id="b-target-peer" value="${esc(defaultPeerAddr)}" spellcheck="false" />
                   </label>
                 </div>
-                <button id="b-open-channel" class="full">Connect Peer &amp; Open Channel (~1 min confirmation)</button>
+                <button id="b-open-channel" class="full">Connect &amp; Open Channel to bottle (~1 min confirmation)</button>
                 <div id="b-ch-status" class="hint"></div>
               </div>`
             : ""
@@ -679,13 +710,16 @@ function renderBrand(dealId = null) {
         const chStatus = bodyEl.querySelector("#b-ch-status");
         const fundingAmountCkb = Number(bodyEl.querySelector("#b-fund-amt").value);
         const peerAddr = bodyEl.querySelector("#b-target-peer").value.trim();
-        const targetPubkey = d.creatorPeerAddr ? d.creatorPubkey : PUBLIC_WSS_ROUTER_PUBKEY;
+        const targetPubkey = defaultTargetPubkey;
 
         btn.disabled = true;
-        chStatus.textContent = "Connecting to peer…";
+        chStatus.textContent = "Connecting outbound over WSS to peer…";
         try {
-          if (wallet.onChainCkb !== null && wallet.onChainCkb < fundingAmountCkb + 2) {
-            throw new Error("Wallet not funded with enough on-chain testnet CKB.");
+          if (!useDirectPeer && fundingAmountCkb < AUTO_ACCEPT_CHANNEL_CKB) {
+            throw new Error(`Public relay bottle requires at least ${AUTO_ACCEPT_CHANNEL_CKB} CKB to auto-accept.`);
+          }
+          if (wallet.onChainCkb !== null && wallet.onChainCkb < fundingAmountCkb + 62) {
+            throw new Error(`Wallet not funded: need roughly ${fundingAmountCkb + 62} CKB on-chain (${fundingAmountCkb} CKB channel + change cell + fees).`);
           }
           await wallet.node.connectPeer(peerAddr);
           chStatus.textContent = "Opening channel (collaborating funding tx)…";
@@ -719,13 +753,22 @@ function renderBrand(dealId = null) {
 
       bodyEl.querySelector("#b-pay")?.addEventListener("click", async () => {
         const btn = bodyEl.querySelector("#b-pay");
+        if (deal.presence && !deal.presence.creatorOnline) {
+          showMsg(
+            "Creator's browser node appears offline — ask them to open their ClipLock tab first, otherwise the payment cannot reach them.",
+            "bad",
+          );
+          return;
+        }
         btn.disabled = true;
-        btn.textContent = "Locking funds in Fiber…";
+        btn.textContent = "Locking funds in Fiber (routing via bottle if needed)…";
         try {
-          await wallet.node.payInvoice(d.invoiceAddress);
-          const res = await relay.updateStatus(d.id, "funded", {
-            note: "Brand paid hold invoice — funds locked in Fiber",
-          });
+          const payRes = await wallet.node.payInvoice(d.invoiceAddress);
+          const routeNote =
+            payRes?.routing === "trampoline:bottle"
+              ? "Brand paid hold invoice via bottle trampoline hop — funds locked"
+              : "Brand paid hold invoice — funds locked in Fiber";
+          const res = await relay.updateStatus(d.id, "funded", { note: routeNote });
           deal = res.deal;
           await wallet.refreshStatus();
           renderDealPanel(deal);
@@ -786,13 +829,25 @@ function renderBrand(dealId = null) {
 
     renderDealPanel(deal);
 
+    if (wallet.node) relay.heartbeat(dealId, "brand").catch(() => {});
+    const hbTimer = setInterval(() => {
+      if (wallet.node) relay.heartbeat(dealId, "brand").catch(() => {});
+    }, 10_000);
+
     const unsubSse = relay.subscribe(dealId, (updated) => {
-      if (updated.status !== deal.status || updated.hasClip !== deal.hasClip) {
+      if (
+        updated.status !== deal.status ||
+        updated.hasClip !== deal.hasClip ||
+        updated.presence?.creatorOnline !== deal.presence?.creatorOnline
+      ) {
         deal = updated;
         renderDealPanel(deal);
       }
     });
-    stopDealWatch = () => unsubSse();
+    stopDealWatch = () => {
+      unsubSse();
+      clearInterval(hbTimer);
+    };
   };
 
   drawBody();

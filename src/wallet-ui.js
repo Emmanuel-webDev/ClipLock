@@ -11,7 +11,17 @@ import {
   parseVaultBackup,
 } from "./vault.js";
 import { encodeCkbAddress, fetchOnChainCkbBalance } from "./ckb-address.js";
-import { BrowserFiberNode, summarizeChannels, TESTNET_CKB_RPC } from "./browser-fiber.js";
+import {
+  BrowserFiberNode,
+  summarizeChannels,
+  TESTNET_CKB_RPC,
+  BOTTLE_WSS_ADDR,
+  BOTTLE_PUBKEY,
+  AUTO_ACCEPT_CHANNEL_CKB,
+  RECOMMENDED_WALLET_CKB,
+  CHANNEL_RESERVE_CKB,
+  usableAfterReserveCkb,
+} from "./browser-fiber.js";
 import { FnnRpc, formatFiberError } from "./fiber.js";
 
 const VAULT_STORAGE_KEY = "cliplock-vault-v1";
@@ -123,7 +133,8 @@ export class WalletController {
         const pubkey = this.info.pubkey ?? "unknown";
         const balText =
           this.onChainCkb === null ? "checking…" : `${this.onChainCkb.toFixed(2)} CKB`;
-        const isUnfunded = this.onChainCkb !== null && this.onChainCkb < 200;
+        const isUnfunded = this.onChainCkb !== null && this.onChainCkb < RECOMMENDED_WALLET_CKB;
+        const needsBottleChannel = this.mode === "wasm" && this.channelSummary.readyCount === 0;
 
         container.innerHTML = `
           <div class="panel">
@@ -165,7 +176,23 @@ export class WalletController {
             </dl>
             ${
               isUnfunded
-                ? `<div class="banner warn">Wallet has ${this.onChainCkb.toFixed(0)} CKB on-chain. Copy your address above and claim 10,000 testnet CKB from the <a href="https://faucet.nervos.org" target="_blank" rel="noopener">Nervos Pudge Faucet</a>, then click Refresh.</div>`
+                ? `<div class="banner warn">Wallet has ${this.onChainCkb.toFixed(0)} CKB on-chain. Both creators and brands need roughly <strong>${RECOMMENDED_WALLET_CKB} testnet CKB</strong> (${AUTO_ACCEPT_CHANNEL_CKB} CKB channel auto-accepted by the <code>bottle</code> relay + change cell + fees). Copy your address above, claim 10,000 testnet CKB from the <a href="https://faucet.nervos.org" target="_blank" rel="noopener">Nervos Pudge Faucet</a>, and click Refresh.</div>`
+                : ""
+            }
+            ${
+              needsBottleChannel && !isUnfunded
+                ? `<div class="panel" style="margin-top:0.75rem; margin-bottom:0; background:var(--panel-2);">
+                    <h4 style="margin:0 0 0.35rem;">Open Your Channel to Public Relay <code>bottle</code></h4>
+                    <p class="hint" style="margin:0 0 0.6rem;">
+                      Browser nodes cannot accept direct inbound connections, so both creator and brand open their own channel outbound over WSS to <code>bottle.fiber.channel</code>.
+                      <code>bottle</code> auto-accepts channels of at least <strong>${AUTO_ACCEPT_CHANNEL_CKB} CKB</strong> (${usableAfterReserveCkb(AUTO_ACCEPT_CHANNEL_CKB)} CKB usable after Fiber's ${CHANNEL_RESERVE_CKB} CKB reserve).
+                    </p>
+                    <div class="row">
+                      <input id="w-bottle-amt" type="number" value="${AUTO_ACCEPT_CHANNEL_CKB}" min="${AUTO_ACCEPT_CHANNEL_CKB}" step="10" style="max-width:140px;" />
+                      <button type="button" class="small" id="w-open-bottle">Connect &amp; Open ${AUTO_ACCEPT_CHANNEL_CKB}+ CKB Channel to bottle (~1 min)</button>
+                    </div>
+                    <div id="w-bottle-status" class="hint"></div>
+                  </div>`
                 : ""
             }
           </div>
@@ -178,6 +205,41 @@ export class WalletController {
         container.querySelector("#w-export")?.addEventListener("click", () => {
           const v = this.getStoredVault();
           if (v) downloadText(`cliplock-${roleHint}-wallet.cliplock-wallet.json`, serializeVaultBackup(v));
+        });
+        container.querySelector("#w-open-bottle")?.addEventListener("click", async () => {
+          const btn = container.querySelector("#w-open-bottle");
+          const stEl = container.querySelector("#w-bottle-status");
+          const amt = Number(container.querySelector("#w-bottle-amt").value);
+          btn.disabled = true;
+          try {
+            if (!Number.isFinite(amt) || amt < AUTO_ACCEPT_CHANNEL_CKB) {
+              throw new Error(`Public relay bottle requires at least ${AUTO_ACCEPT_CHANNEL_CKB} CKB to auto-accept.`);
+            }
+            if (this.onChainCkb !== null && this.onChainCkb < amt + 62) {
+              throw new Error(`Wallet not funded: need roughly ${amt + 62} CKB on-chain (${amt} CKB channel + change cell + fees).`);
+            }
+            stEl.textContent = "Connecting outbound over WSS to bottle.fiber.channel…";
+            await this.node.connectPeer(BOTTLE_WSS_ADDR);
+            stEl.textContent = `Opening ${amt} CKB channel to bottle (negotiating funding tx)…`;
+            await this.node.openChannel({ pubkey: BOTTLE_PUBKEY, fundingAmountCkb: amt, isPublic: false });
+            stEl.textContent = "Funding transaction broadcast — waiting for on-chain confirmation (~1 minute)…";
+            const deadline = Date.now() + 240_000;
+            while (Date.now() < deadline) {
+              const list = await this.node.listChannels({ includeClosed: false });
+              const ch = list?.channels?.find((c) => c.pubkey === BOTTLE_PUBKEY) ?? list?.channels?.[0];
+              const state = ch?.state?.state_name ?? ch?.state ?? "pending";
+              stEl.textContent = `Channel to bottle: ${state}…`;
+              if (state === "ChannelReady" || state === "CHANNEL_READY") {
+                await this.refreshStatus();
+                return;
+              }
+              await new Promise((r) => setTimeout(r, 4_000));
+            }
+            throw new Error("Channel not ready yet — click Refresh in a moment.");
+          } catch (err) {
+            stEl.textContent = formatFiberError(err);
+            btn.disabled = false;
+          }
         });
         return;
       }
