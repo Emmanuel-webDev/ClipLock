@@ -34,6 +34,10 @@ relay-data.json
 # Deal packages contain encrypted clips; keep them out of the repo
 cliplock-deal*.json
 
+# Personal submission prep notes (kept local only)
+docs/demo-script.md
+docs/submission.md
+
 # Local noise
 node_modules/
 .DS_Store
