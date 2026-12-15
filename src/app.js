@@ -282,43 +282,67 @@ function updateNavActive() {
 // ---------------------------------------------------------------------------
 function renderLanding() {
   appEl.innerHTML = `
-    <section class="hero">
-      <h1>Pay for the clip, get the clip.</h1>
-      <p>
-        The brand locks payment in a Fiber hold invoice before the creator delivers the raw video.
-        Settling the invoice pays the creator and reveals the decryption key in one step.
-      </p>
-    </section>
-
-    <section class="role-grid">
-      <div class="role-card">
-        <div>
-          <h2>I'm a creator</h2>
-          <p>
-            Set the brief and price, send a deal link, see funds locked before you upload, and get
-            paid when you release the key.
-          </p>
+    <section class="home-hero">
+      <div>
+        <div class="hero-kicker">Nervos Fiber Network · Testnet</div>
+        <h1>Pay for the clip, get the clip.</h1>
+        <p class="lead">
+          The brand locks payment before the creator delivers the raw video.
+          Settling pays the creator and unlocks the clean file in the same step — no middleman holding funds.
+        </p>
+        <div class="hero-actions">
+          <a class="btn" href="/creator" data-nav>I'm a creator</a>
+          <a class="btn secondary" href="/brand" data-nav>I'm a brand</a>
         </div>
-        <a class="btn" href="/creator" data-nav>Continue as creator</a>
+        <p class="hero-meta">Non-custodial browser wallets · Separate creator and brand views</p>
       </div>
 
-      <div class="role-card">
-        <div>
-          <h2>I'm a brand</h2>
-          <p>
-            Open the creator's deal link, lock funds in the hold invoice, check the watermarked
-            preview, and download the raw clip when settled.
-          </p>
+      <div class="preview-card" aria-label="Example ClipLock deal flow">
+        <div class="preview-card-head">
+          <div>
+            <div class="preview-card-title">UGC skincare clip — 30s raw</div>
+            <div class="preview-card-sub">Deal #4c70ee · 10 CKB (testnet)</div>
+          </div>
+          <span class="pill-live">Funds locked</span>
         </div>
-        <a class="btn secondary" href="/brand" data-nav>Continue as brand</a>
+        <ul class="preview-steps">
+          <li class="is-done"><span>1. Brand locks payment</span><span>Held</span></li>
+          <li class="is-done"><span>2. Creator uploads protected clip</span><span>Encrypted</span></li>
+          <li class="is-now"><span>3. Brand approves watermarked preview</span><span>Verified</span></li>
+          <li><span>4. Creator releases key &amp; gets paid</span><span>Atomic</span></li>
+        </ul>
+        <div class="preview-card-foot">
+          <span>Keys stay in your browser</span>
+          <span>FNN / fiber-js v0.10.1</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="how-section">
+      <h2>How a deal runs</h2>
+      <div class="how-grid">
+        <div class="how-card">
+          <div class="how-num">1</div>
+          <h3>Lock funds first</h3>
+          <p>The creator sends a deal link. The brand locks payment in a Fiber hold invoice before any raw footage is uploaded.</p>
+        </div>
+        <div class="how-card">
+          <div class="how-num">2</div>
+          <h3>Verify the watermarked preview</h3>
+          <p>The raw clip is encrypted in the creator's browser. The brand plays a watermarked preview and approves it.</p>
+        </div>
+        <div class="how-card">
+          <div class="how-num">3</div>
+          <h3>Release and get paid together</h3>
+          <p>Settling claims payment and sends the decryption key to the brand's node in one action. Cancel refunds held funds.</p>
+        </div>
       </div>
     </section>
 
     <section class="panel subtle">
       <h3>Evaluating for the hackathon?</h3>
       <p class="hint" style="margin-bottom:0;">
-        Try the <a href="/sandbox" data-nav>Judges' sandbox</a> to walk through a real Fiber testnet
-        hold invoice in two minutes using pre-funded custodial testnet accounts on the server.
+        Open the <a href="/sandbox" data-nav>Judges' sandbox</a> to test a real Fiber testnet hold invoice in two minutes using pre-funded custodial testnet accounts on the server.
       </p>
     </section>
   `;
