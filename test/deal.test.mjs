@@ -87,9 +87,9 @@ assert.equal(ckbToHexShannons(100), "0x2540be400");
 assert.equal(ckbToHexShannons(1), "0x5f5e100");
 
 // Friendly error formatting.
-assert.match(formatFiberError(new Error("cannot reach http://localhost:8227")), /unreachable/i);
-assert.match(formatFiberError(new Error("insufficient balance")), /liquidity/i);
+assert.match(formatFiberError(new Error("cannot reach http://localhost:8227")), /payment network/i);
+assert.match(formatFiberError(new Error("insufficient balance")), /available balance/i);
 assert.match(formatFiberError(new Error("invoice ended in state Expired")), /expired/i);
-assert.match(formatFiberError(new Error("key does not match")), /Wrong preimage/i);
+assert.match(formatFiberError(new Error("key does not match")), /unlock key did not match/i);
 
 console.log("deal.test.mjs: all assertions passed");

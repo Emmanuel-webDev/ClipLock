@@ -42,34 +42,40 @@ function with0x(hex) {
 }
 
 export function formatFiberError(err) {
-  const msg = String(err?.message ?? err ?? "unknown error");
+  const msg = String(err?.message ?? err ?? "Something went wrong.");
   const lower = msg.toLowerCase();
   if (lower.includes("wrong password")) {
-    return "Wrong password — check your wallet password and try again.";
+    return "Wrong password. Check your wallet password and try again.";
   }
   if (lower.includes("not enough capacity") || lower.includes("insufficient capacity") || lower.includes("no live cells") || lower.includes("wallet not funded")) {
-    return "Wallet not funded — claim testnet CKB from the Pudge faucet and wait ~30 seconds for confirmation.";
+    return "Your wallet needs more testnet CKB. Claim free testnet CKB from the faucet, wait 30 seconds, and click Refresh.";
   }
   if (lower.includes("cannot reach") || lower.includes("no answer") || lower.includes("econnrefused") || lower.includes("failed to fetch")) {
-    return "Fiber node unreachable — make sure your Fiber node is running and connected.";
+    return "Could not reach the payment network. Check your internet connection and try again.";
   }
   if (lower.includes("peer") && (lower.includes("unreachable") || lower.includes("not found") || lower.includes("dial") || lower.includes("connect"))) {
-    return "Peer unreachable — check that the peer address is online or connect via the public WSS testnet router.";
+    return "The other person's browser appears offline. Make sure both tabs are open and try again.";
   }
   if (lower.includes("not ready") || lower.includes("collaborating") || lower.includes("awaiting")) {
-    return "Channel not ready yet — wait for the funding transaction to confirm (~1 minute on testnet).";
+    return "Your payment channel is still activating. Wait about a minute, click Refresh, and try again.";
   }
   if (lower.includes("insufficient") || lower.includes("no path") || lower.includes("route") || lower.includes("balance") || lower.includes("liquidity")) {
-    return "Insufficient channel liquidity — open or fund a channel with enough outbound testnet CKB (remember the 100 CKB protocol reserve per side).";
+    return "Not enough available balance for this payment. Make sure your payment channel is active and has enough CKB ready for deals.";
   }
   if (lower.includes("expired") || lower.includes("invoiceexpired")) {
-    return "Invoice expired — ask the creator to create a fresh deal link.";
+    return "This deal link has expired. Ask the creator to send a fresh deal link.";
   }
   if (lower.includes("preimage") || lower.includes("hash mismatch") || lower.includes("does not match")) {
-    return "Wrong preimage — the key does not match the invoice payment hash.";
+    return "The unlock key did not match this deal. Do not pay again — ask the creator to check the deal.";
   }
   if (lower.includes("invoicestillopen")) {
-    return "Invoice is still open — wait until the brand's payment shows as Received (funds held) before settling.";
+    return "Payment has not locked yet. Wait until the deal shows Funds locked before releasing the clip.";
+  }
+  if (lower.includes("rate limit") || lower.includes("too many")) {
+    return "Too many requests in a short time. Wait a minute and try again.";
+  }
+  if (lower.includes("upload too large")) {
+    return "That video file is too large (max 50 MB). Trim or compress it and try again.";
   }
   return msg;
 }
