@@ -3,32 +3,32 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ClipLock — Non-custodial pay-for-delivery for UGC video</title>
-  <meta name="description" content="Brands lock payment in a Nervos Fiber Network hold invoice before a creator shoots. The creator delivers an encrypted clip, settles to get paid, and settlement reveals the decryption key." />
+  <title>ClipLock — Pay for the clip, get the clip</title>
+  <meta name="description" content="Brands lock payment in a Nervos Fiber hold invoice before a creator delivers a raw clip. Settling the invoice pays the creator and reveals the decryption key in one step." />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand-link" href="/" data-nav>
-        <span class="logo">🔐 ClipLock</span>
-        <span class="badge">Fiber testnet</span>
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="logo">ClipLock</span>
+        <span class="badge">Testnet</span>
       </a>
-      <nav class="topnav">
+      <nav class="topnav" aria-label="Primary">
         <a href="/creator" data-nav>Creator</a>
         <a href="/brand" data-nav>Brand</a>
-        <a href="/sandbox" class="nav-sandbox" data-nav>Judges' Sandbox</a>
+        <a href="/sandbox" class="nav-sandbox" data-nav>Sandbox</a>
       </nav>
     </div>
   </header>
 
-  <div id="app" class="container"></div>
+  <main id="app" class="container"></main>
 
   <footer class="container footer">
     <p>
-      ClipLock runs on Nervos Fiber Network <strong>testnet</strong> (FNN / fiber-js v0.10.1).
-      Testnet CKB has no real-world value. In Creator and Brand views, keys are generated and
-      encrypted locally in your browser and never touch our server.
+      ClipLock runs on Nervos Fiber testnet (v0.10.1). Testnet CKB has no real-world value.
+      In Creator and Brand views, keys stay encrypted in your browser and never reach the server.
     </p>
   </footer>
 

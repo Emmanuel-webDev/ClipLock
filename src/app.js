@@ -113,29 +113,29 @@ function captureWatermarkedPoster(file) {
 function renderTimelineHtml(status) {
   const order = ["created", "funded", "delivered", "settled", "unlocked"];
   const labels = {
-    created: "1. Brief accepted — hold invoice created",
-    funded: "2. Funds locked in Fiber (Received)",
-    delivered: "3. Encrypted raw clip & watermarked preview delivered",
-    settled: "4. Creator settled — paid & decryption key revealed",
-    unlocked: "5. Brand verified key, decrypted & downloaded raw clip",
+    created: "Created",
+    funded: "Funds locked",
+    delivered: "Delivered",
+    settled: "Settled",
+    unlocked: "Unlocked",
   };
   if (status === "cancelled" || status === "expired") {
     return `
-      <ul class="timeline">
+      <ol class="stepper" aria-label="Deal status">
         <li class="cancelled">Deal ${esc(status)} — any held funds returned to the brand.</li>
-      </ul>
+      </ol>
     `;
   }
   const idx = order.indexOf(status);
   return `
-    <ul class="timeline">
+    <ol class="stepper" aria-label="Deal status">
       ${order
         .map((st, i) => {
           const cls = i < idx || status === "unlocked" ? "done" : i === idx ? "active" : "";
-          return `<li class="${cls}">${labels[st]}</li>`;
+          return `<li class="${cls}"><span class="step-num">Step ${i + 1}</span><span class="step-label">${labels[st]}</span></li>`;
         })
         .join("")}
-    </ul>
+    </ol>
   `;
 }
 
@@ -178,47 +178,40 @@ function renderLanding() {
     <section class="hero">
       <h1>Pay for the clip, get the clip.</h1>
       <p>
-        Non-custodial pay-for-delivery for commissioned UGC video on the Nervos Fiber Network.
-        The brand locks payment in a hold invoice before the creator shoots. Settlement claims
-        payment and reveals the clip's decryption key in one atomic step.
+        The brand locks payment in a Fiber hold invoice before the creator delivers the raw video.
+        Settling the invoice pays the creator and reveals the decryption key in one step.
       </p>
     </section>
 
     <section class="role-grid">
       <div class="role-card">
         <div>
-          <h2>I'm a Creator</h2>
+          <h2>I'm a creator</h2>
           <p>
-            Run your own Fiber node in this browser, set your brief and price, share a deal link
-            with the brand, see funds locked before uploading, and settle to get paid.
+            Set the brief and price, send a deal link, see funds locked before you upload, and get
+            paid when you release the key.
           </p>
         </div>
-        <a class="btn" href="/creator" data-nav>Open Creator Workspace →</a>
+        <a class="btn" href="/creator" data-nav>Continue as creator</a>
       </div>
 
       <div class="role-card">
         <div>
-          <h2>I'm a Brand</h2>
+          <h2>I'm a brand</h2>
           <p>
-            Open a creator's deal link, fund a Fiber channel from your own wallet, lock payment
-            in the hold invoice, inspect the preview, and decrypt the raw clip on settlement.
+            Open the creator's deal link, lock funds in the hold invoice, check the watermarked
+            preview, and download the raw clip when settled.
           </p>
         </div>
-        <a class="btn secondary" href="/brand" data-nav>Open Brand Workspace →</a>
+        <a class="btn secondary" href="/brand" data-nav>Continue as brand</a>
       </div>
     </section>
 
-    <section class="panel">
-      <h3>How it works (non-custodial)</h3>
-      <ol class="hint" style="padding-left:1.3rem; color:var(--text);">
-        <li><strong>Brief accepted:</strong> Creator generates a random 32-byte secret locally and creates a Fiber hold invoice committing only to <code>SHA-256(secret)</code>.</li>
-        <li><strong>Funds locked:</strong> Brand opens the deal link and pays the hold invoice. Funds lock in Fiber (<code>Received</code>) — creator sees payment guaranteed before delivering.</li>
-        <li><strong>Encrypted delivery:</strong> Creator encrypts the raw clip in-browser with AES-GCM under a key derived from the secret and uploads only ciphertext + watermarked preview.</li>
-        <li><strong>Atomic settle &amp; unlock:</strong> Creator settles to claim payment. The brand's own Fiber node receives the exact preimage via <code>get_payment</code>, verifies its hash, and decrypts the raw clip.</li>
-      </ol>
-      <p class="hint">
-        Evaluating for the hackathon without setting up two wallets? Try the
-        <a href="/sandbox" data-nav>Judges' Sandbox (/sandbox)</a> (custodial pre-funded testnet accounts on the server, clearly separated from the real product).
+    <section class="panel subtle">
+      <h3>Evaluating for the hackathon?</h3>
+      <p class="hint" style="margin-bottom:0;">
+        Try the <a href="/sandbox" data-nav>Judges' sandbox</a> to walk through a real Fiber testnet
+        hold invoice in two minutes using pre-funded custodial testnet accounts on the server.
       </p>
     </section>
   `;
@@ -229,9 +222,9 @@ function renderLanding() {
 // ---------------------------------------------------------------------------
 function renderCreator(dealId = null) {
   appEl.innerHTML = `
-    <div class="row" style="justify-content:space-between; margin-bottom:0.75rem;">
-      <h1 style="margin:0; font-size:1.6rem;">Creator Workspace</h1>
-      ${dealId ? `<a class="btn secondary small" href="/creator" data-nav>+ New Deal</a>` : ""}
+    <div class="page-header">
+      <h1>Creator</h1>
+      ${dealId ? `<a class="btn secondary small" href="/creator" data-nav>New deal</a>` : ""}
     </div>
     <div id="wallet-slot"></div>
     <div id="creator-body"></div>
@@ -283,8 +276,8 @@ function renderCreator(dealId = null) {
         ${
           savedDeals.length
             ? `<div class="panel">
-                <h3>Your Recent Deals (stored locally in this browser)</h3>
-                <ul class="timeline">
+                <h3>Recent deals on this device</h3>
+                <ul class="list-plain">
                   ${savedDeals
                     .map(
                       ([id, s]) =>
@@ -571,9 +564,9 @@ function renderCreator(dealId = null) {
 // ---------------------------------------------------------------------------
 function renderBrand(dealId = null) {
   appEl.innerHTML = `
-    <div class="row" style="justify-content:space-between; margin-bottom:0.75rem;">
-      <h1 style="margin:0; font-size:1.6rem;">Brand Workspace</h1>
-      ${dealId ? `<a class="btn secondary small" href="/brand" data-nav>Open Another Deal</a>` : ""}
+    <div class="page-header">
+      <h1>Brand</h1>
+      ${dealId ? `<a class="btn secondary small" href="/brand" data-nav>Open another deal</a>` : ""}
     </div>
     <div id="wallet-slot"></div>
     <div id="brand-body"></div>

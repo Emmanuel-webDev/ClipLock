@@ -139,10 +139,10 @@ export class WalletController {
         container.innerHTML = `
           <div class="panel">
             <div class="row" style="justify-content:space-between;">
-              <h3 style="margin:0;">Your Fiber Wallet (${this.mode === "wasm" ? "In-Browser WASM v0.10.1" : "Custom FNN RPC"})</h3>
+              <h3 style="margin:0;">Your wallet (${this.mode === "wasm" ? "browser Fiber v0.10.1" : "custom FNN RPC"})</h3>
               <div class="row">
                 <button type="button" class="secondary small" id="w-refresh">Refresh</button>
-                ${this.mode === "wasm" ? `<button type="button" class="secondary small" id="w-export">Export Encrypted Backup</button>` : ""}
+                ${this.mode === "wasm" ? `<button type="button" class="secondary small" id="w-export">Export backup</button>` : ""}
               </div>
             </div>
             <div class="stats">
@@ -181,17 +181,18 @@ export class WalletController {
             }
             ${
               needsBottleChannel && !isUnfunded
-                ? `<div class="panel" style="margin-top:0.75rem; margin-bottom:0; background:var(--panel-2);">
-                    <h4 style="margin:0 0 0.35rem;">Open Your Channel to Public Relay <code>bottle</code></h4>
-                    <p class="hint" style="margin:0 0 0.6rem;">
-                      Browser nodes cannot accept direct inbound connections, so both creator and brand open their own channel outbound over WSS to <code>bottle.fiber.channel</code>.
-                      <code>bottle</code> auto-accepts channels of at least <strong>${AUTO_ACCEPT_CHANNEL_CKB} CKB</strong> (${usableAfterReserveCkb(AUTO_ACCEPT_CHANNEL_CKB)} CKB usable after Fiber's ${CHANNEL_RESERVE_CKB} CKB reserve).
+                ? `<div class="panel subtle" style="margin-top:0.85rem; margin-bottom:0;">
+                    <h4>Open your channel to the testnet relay</h4>
+                    <p class="hint" style="margin:0 0 0.65rem;">
+                      Browser nodes connect outbound over WSS to <code>bottle.fiber.channel</code>.
+                      It auto-accepts channels of at least ${AUTO_ACCEPT_CHANNEL_CKB} CKB
+                      (${usableAfterReserveCkb(AUTO_ACCEPT_CHANNEL_CKB)} CKB usable after the ${CHANNEL_RESERVE_CKB} CKB reserve).
                     </p>
                     <div class="row">
                       <input id="w-bottle-amt" type="number" value="${AUTO_ACCEPT_CHANNEL_CKB}" min="${AUTO_ACCEPT_CHANNEL_CKB}" step="10" style="max-width:140px;" />
-                      <button type="button" class="small" id="w-open-bottle">Connect &amp; Open ${AUTO_ACCEPT_CHANNEL_CKB}+ CKB Channel to bottle (~1 min)</button>
+                      <button type="button" class="small" id="w-open-bottle">Open channel to bottle (~1 min)</button>
                     </div>
-                    <div id="w-bottle-status" class="hint"></div>
+                    <div id="w-bottle-status" class="hint" style="margin-bottom:0;"></div>
                   </div>`
                 : ""
             }
@@ -252,29 +253,29 @@ export class WalletController {
 
       container.innerHTML = `
         <div class="panel">
-          <h3>${hasVault ? "Unlock Your Local Fiber Wallet" : "Create Your Local Fiber Wallet"}</h3>
+          <h3>${hasVault ? "Unlock your wallet" : "Create your wallet"}</h3>
           <p class="hint">
             ${
               hasVault
-                ? "Enter your password to decrypt your locally stored keys and start your in-browser Fiber v0.10.1 node."
-                : "Your keys are generated locally in this browser, encrypted with your password, and never leave your device."
+                ? "Enter your password to decrypt your local keys and start your browser Fiber v0.10.1 node."
+                : "Keys are generated in this browser, encrypted with your password, and never sent to the server."
             }
           </p>
           <div id="w-error"></div>
           <label>
             Wallet password ${hasVault ? "" : "(minimum 8 characters)"}
-            <input type="password" id="w-pass" autocomplete="${hasVault ? "current-password" : "new-password"}" placeholder="Enter password…" />
+            <input type="password" id="w-pass" autocomplete="${hasVault ? "current-password" : "new-password"}" placeholder="Enter password" />
           </label>
           <div class="row">
-            <button type="button" id="w-submit">${hasVault ? "Unlock & Start Fiber Node" : "Generate Keys & Start Fiber Node"}</button>
+            <button type="button" id="w-submit">${hasVault ? "Unlock wallet" : "Create wallet & start node"}</button>
             <label class="btn secondary small" style="margin:0; cursor:pointer;">
-              Restore Encrypted Backup
+              Restore backup
               <input type="file" id="w-restore" accept=".json" hidden />
             </label>
           </div>
 
           <details>
-            <summary>Advanced: Connect your own FNN v0.10.1 node by RPC</summary>
+            <summary>Advanced: connect your own FNN v0.10.1 node by RPC</summary>
             <p class="hint">For power users running a local or remote FNN v0.10.1 daemon instead of the browser WASM node.</p>
             <label>
               FNN v0.10.1 RPC URL
