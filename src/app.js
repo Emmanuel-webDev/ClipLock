@@ -27,6 +27,7 @@ import {
   RECOMMENDED_WALLET_CKB,
   recommendedFundingCkb,
   usableAfterReserveCkb,
+  friendlyChannelState,
 } from "./browser-fiber.js";
 import { RelayClient } from "./relay-client.js";
 import { WalletController } from "./wallet-ui.js";
@@ -361,53 +362,58 @@ function renderCreator(dealId = null) {
         ${renderPresenceBanner(d, "creator")}
         <div class="panel">
           <h2>Deal #${esc(d.id)} — ${esc(d.priceCkb)} CKB</h2>
-          <p class="hint">Share this link with the brand. They open it on their own device and see only the Brand view.</p>
+          <p class="hint">Send this link to the brand so they can review the brief and lock payment.</p>
           <div class="row">
             <input readonly value="${esc(shareUrl)}" id="c-share-url" />
-            <button type="button" class="small" id="c-copy-link">Copy Deal Link</button>
+            <button type="button" class="secondary small" id="c-copy-link">Copy link</button>
           </div>
 
           ${renderTimelineHtml(d.status)}
 
           <dl class="facts">
-            <dt>Brief</dt><dd>${esc(d.brief)}</dd>
-            ${d.deadline ? `<dt>Deadline</dt><dd>${esc(d.deadline)}</dd>` : ""}
-            <dt>Payment Hash</dt><dd>${esc(d.paymentHash)}</dd>
-            <dt>Hold Invoice</dt><dd>${esc(d.invoiceAddress)}</dd>
+            <dt>Brief</dt><dd style="font-family:inherit;">${esc(d.brief)}</dd>
+            ${d.deadline ? `<dt>Deadline</dt><dd style="font-family:inherit;">${esc(d.deadline)}</dd>` : ""}
           </dl>
-          <div id="c-deal-msg"></div>
+          <details>
+            <summary>Payment &amp; invoice details</summary>
+            <dl class="facts" style="border-top:0; padding-top:0.35rem;">
+              <dt>Payment hash</dt><dd>${esc(d.paymentHash)}</dd>
+              <dt>Hold invoice</dt><dd>${esc(d.invoiceAddress)}</dd>
+            </dl>
+          </details>
+          <div id="c-deal-msg" style="margin-top:0.75rem;"></div>
         </div>
 
         ${
           !secret
-            ? `<div class="banner warn">This deal's local decryption secret was not found in this browser. Open it from the browser where you created the deal to deliver or settle.</div>`
+            ? `<div class="banner warn">This deal's encryption key was not found in this browser. Open this link in the browser where you created the deal to upload or get paid.</div>`
             : ""
         }
 
         <div class="panel">
-          <h3>Deliver Raw Clip (Encrypted In-Browser)</h3>
+          <h3>Upload your raw clip</h3>
           <p class="hint">
             ${
               canDeliver
-                ? "The brand's payment is locked in Fiber (Received). Select your raw video clip below — it is encrypted with AES-GCM before leaving your browser."
-                : "Waiting for the brand to lock funds in the hold invoice before you upload your raw clip."
+                ? "Payment is locked. Choose your raw video below — it is protected in your browser before uploading so the brand only sees a watermarked preview until you get paid."
+                : "Wait for the brand to lock payment first. Once funds are locked, you can upload your raw clip here."
             }
           </p>
           <label>
             Raw video file (up to 50 MB)
             <input type="file" id="c-clip-file" accept="video/*" ${canDeliver && secret ? "" : "disabled"} />
           </label>
-          <button id="c-upload-btn" class="full" disabled>Encrypt &amp; Upload Clip to Deal</button>
+          <button id="c-upload-btn" class="full" disabled>Protect &amp; upload raw clip</button>
         </div>
 
         <div class="panel">
-          <h3>Settle or Cancel</h3>
+          <h3>Get paid or cancel</h3>
           <p class="hint">
-            Settling reveals the preimage on Fiber, claiming your ${esc(d.priceCkb)} CKB and letting the brand's node unlock the raw clip in the same action.
+            Releasing the clip pays you ${esc(d.priceCkb)} CKB and unlocks the raw video for the brand at the exact same moment.
           </p>
           <div class="row">
-            <button id="c-settle" ${canSettle ? "" : "disabled"}>Settle Invoice &amp; Get Paid (${esc(d.priceCkb)} CKB)</button>
-            <button id="c-cancel" class="danger" ${canCancel ? "" : "disabled"}>Cancel Invoice (Refund Brand)</button>
+            <button id="c-settle" ${canSettle ? "" : "disabled"}>Release clip &amp; get paid (${esc(d.priceCkb)} CKB)</button>
+            <button id="c-cancel" class="danger" ${canCancel ? "" : "disabled"}>Cancel deal &amp; refund brand</button>
           </div>
         </div>
       `;
@@ -625,68 +631,64 @@ function renderBrand(dealId = null) {
       bodyEl.innerHTML = `
         ${renderPresenceBanner(d, "brand")}
         <div class="panel">
-          <h2>Commission Deal #${esc(d.id)} — ${esc(d.priceCkb)} CKB</h2>
+          <h2>Deal #${esc(d.id)} — ${esc(d.priceCkb)} CKB</h2>
           ${renderTimelineHtml(d.status)}
           <dl class="facts">
-            <dt>Brief</dt><dd>${esc(d.brief)}</dd>
-            ${d.deadline ? `<dt>Deadline</dt><dd>${esc(d.deadline)}</dd>` : ""}
-            <dt>Creator Node Pubkey</dt><dd>${esc(d.creatorPubkey)}</dd>
-            <dt>Payment Hash</dt><dd>${esc(d.paymentHash)}</dd>
-            <dt>Hold Invoice</dt><dd>${esc(d.invoiceAddress)}</dd>
+            <dt>Brief</dt><dd style="font-family:inherit;">${esc(d.brief)}</dd>
+            ${d.deadline ? `<dt>Deadline</dt><dd style="font-family:inherit;">${esc(d.deadline)}</dd>` : ""}
           </dl>
-          <div id="b-msg"></div>
+          <details>
+            <summary>Payment &amp; invoice details</summary>
+            <dl class="facts" style="border-top:0; padding-top:0.35rem;">
+              <dt>Creator node pubkey</dt><dd>${esc(d.creatorPubkey)}</dd>
+              <dt>Payment hash</dt><dd>${esc(d.paymentHash)}</dd>
+              <dt>Hold invoice</dt><dd>${esc(d.invoiceAddress)}</dd>
+            </dl>
+          </details>
+          <div id="b-msg" style="margin-top:0.75rem;"></div>
         </div>
 
         ${
           wallet.node && d.status === "created" && !hasEnoughLiquidity
             ? `<div class="panel">
-                <h3>Open &amp; Fund Your Channel to <code>bottle</code></h3>
+                <h3>Activate your payment channel</h3>
                 <p class="hint">
-                  Browser nodes connect outbound over WSS to the public testnet relay <code>bottle.fiber.channel</code>
-                  (auto-accepts channels of at least <strong>${AUTO_ACCEPT_CHANNEL_CKB} CKB</strong>; keep roughly
-                  <strong>${RECOMMENDED_WALLET_CKB} CKB</strong> on-chain for channel + change cell + fees).
-                  Fiber reserves <strong>${CHANNEL_RESERVE_CKB} CKB</strong> per side, so funding
-                  <strong>${recFund} CKB</strong> gives you <strong>${usableAfterReserveCkb(recFund)} CKB</strong> usable.
+                  Move at least ${AUTO_ACCEPT_CHANNEL_CKB} testnet CKB from your wallet into a payment channel (about 1 minute; keep ~${RECOMMENDED_WALLET_CKB} CKB in your wallet for the deposit and fees).
+                  ${CHANNEL_RESERVE_CKB} CKB stays as a network deposit, leaving ${usableAfterReserveCkb(recFund)} CKB ready for deals.
                 </p>
-                <div class="grid-2">
-                  <label>
-                    Channel funding amount (CKB, min ${AUTO_ACCEPT_CHANNEL_CKB})
-                    <input id="b-fund-amt" type="number" value="${recFund}" min="${AUTO_ACCEPT_CHANNEL_CKB}" step="10" />
-                  </label>
-                  <label>
-                    Relay peer (WSS)
-                    <input id="b-target-peer" value="${esc(defaultPeerAddr)}" spellcheck="false" />
-                  </label>
+                <div class="row">
+                  <input id="b-fund-amt" type="number" value="${recFund}" min="${AUTO_ACCEPT_CHANNEL_CKB}" step="10" style="max-width:150px;" />
+                  <button id="b-open-channel">Activate payment channel (~1 min)</button>
                 </div>
-                <button id="b-open-channel" class="full">Connect &amp; Open Channel to bottle (~1 min confirmation)</button>
-                <div id="b-ch-status" class="hint"></div>
+                <input id="b-target-peer" type="hidden" value="${esc(defaultPeerAddr)}" />
+                <div id="b-ch-status" class="hint" style="margin-bottom:0;"></div>
               </div>`
             : ""
         }
 
         <div class="panel">
-          <h3>Lock Payment &amp; Review Preview</h3>
+          <h3>Lock payment &amp; download clip</h3>
           ${
             d.posterDataUrl
               ? `<img class="poster-img" src="${esc(d.posterDataUrl)}" alt="Watermarked preview frame from creator" />`
-              : `<p class="hint">No preview yet. After you lock payment, the creator uploads the encrypted clip and a watermarked preview frame appears here.</p>`
+              : `<p class="hint">No preview yet. Once you lock payment, the creator uploads the clip and a watermarked preview appears here.</p>`
           }
           <div class="row">
-            <button id="b-pay" ${canPay ? "" : "disabled"}>Lock ${esc(d.priceCkb)} CKB in Hold Invoice</button>
-            <button id="b-unlock" class="secondary" ${canUnlock ? "" : "disabled"}>Verify Key, Decrypt &amp; Download Raw Clip</button>
+            <button id="b-pay" ${canPay ? "" : "disabled"}>Lock ${esc(d.priceCkb)} CKB for this deal</button>
+            <button id="b-unlock" class="secondary" ${canUnlock ? "" : "disabled"}>Download raw clip</button>
           </div>
           <p class="hint">
             ${
               !wallet.node
-                ? "Unlock your local Fiber wallet above to pay or decrypt."
+                ? "Unlock your wallet above to pay or download."
                 : d.status === "created" && !hasEnoughLiquidity
-                  ? "Open a Fiber channel above first so you have enough usable balance."
+                  ? "Activate your payment channel above first so you have funds ready."
                   : d.status === "funded"
-                    ? "Funds are locked in Fiber (Received). Waiting for creator to upload the encrypted clip."
+                    ? "Payment is locked. Waiting for the creator to upload the clip."
                     : d.status === "delivered"
-                      ? "Encrypted clip delivered! Waiting for creator to settle the hold invoice and reveal the decryption key."
+                      ? "Preview received. Waiting for the creator to release the raw clip and claim payment."
                       : d.status === "settled"
-                        ? "Creator settled! Click Unlock to read the preimage from your Fiber node, verify it, and download the raw clip."
+                        ? "The creator released the clip. Click Download raw clip to unlock and save the unwatermarked video."
                         : ""
             }
           </p>
@@ -706,29 +708,29 @@ function renderBrand(dealId = null) {
         const targetPubkey = defaultTargetPubkey;
 
         btn.disabled = true;
-        chStatus.textContent = "Connecting outbound over WSS to peer…";
+        chStatus.textContent = "Connecting to the payment network…";
         try {
           if (!useDirectPeer && fundingAmountCkb < AUTO_ACCEPT_CHANNEL_CKB) {
-            throw new Error(`Public relay bottle requires at least ${AUTO_ACCEPT_CHANNEL_CKB} CKB to auto-accept.`);
+            throw new Error(`Minimum activation deposit is ${AUTO_ACCEPT_CHANNEL_CKB} testnet CKB.`);
           }
           if (wallet.onChainCkb !== null && wallet.onChainCkb < fundingAmountCkb + 62) {
-            throw new Error(`Wallet not funded: need roughly ${fundingAmountCkb + 62} CKB on-chain (${fundingAmountCkb} CKB channel + change cell + fees).`);
+            throw new Error(`Wallet not funded: need roughly ${fundingAmountCkb + 62} CKB on-chain (${fundingAmountCkb} CKB deposit plus fees).`);
           }
           await wallet.node.connectPeer(peerAddr);
-          chStatus.textContent = "Opening channel (collaborating funding tx)…";
+          chStatus.textContent = "Step 1 of 3: Setting up your payment channel…";
           await wallet.node.openChannel({
             pubkey: targetPubkey,
             fundingAmountCkb,
             isPublic: false,
           });
-          chStatus.textContent = "Channel funding broadcast — waiting for on-chain confirmation (~1 minute)…";
+          chStatus.textContent = "Step 2 of 3: Signing and submitting to the network…";
 
           const deadline = Date.now() + 240_000;
           while (Date.now() < deadline) {
             const list = await wallet.node.listChannels({ includeClosed: false });
             const ch = list?.channels?.find((c) => c.pubkey === targetPubkey) ?? list?.channels?.[0];
             const st = ch?.state?.state_name ?? ch?.state ?? "pending";
-            chStatus.textContent = `Channel state: ${st}…`;
+            chStatus.textContent = friendlyChannelState(st);
             if (st === "ChannelReady" || st === "CHANNEL_READY") {
               await wallet.refreshStatus();
               showMsg("Channel is ChannelReady! You can now lock payment in the hold invoice.");

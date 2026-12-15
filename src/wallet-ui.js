@@ -21,6 +21,7 @@ import {
   RECOMMENDED_WALLET_CKB,
   CHANNEL_RESERVE_CKB,
   usableAfterReserveCkb,
+  friendlyChannelState,
 } from "./browser-fiber.js";
 import { FnnRpc, formatFiberError } from "./fiber.js";
 
@@ -136,61 +137,72 @@ export class WalletController {
         const isUnfunded = this.onChainCkb !== null && this.onChainCkb < RECOMMENDED_WALLET_CKB;
         const needsBottleChannel = this.mode === "wasm" && this.channelSummary.readyCount === 0;
 
+        const netStatus =
+          this.channelSummary.readyCount > 0
+            ? "Ready for deals"
+            : this.peersCount > 0
+              ? "Connected · Activation needed"
+              : "Connecting…";
+
         container.innerHTML = `
           <div class="panel">
             <div class="row" style="justify-content:space-between;">
-              <h3 style="margin:0;">Your wallet (${this.mode === "wasm" ? "browser Fiber v0.10.1" : "custom FNN RPC"})</h3>
+              <h3 style="margin:0;">Your wallet</h3>
               <div class="row">
                 <button type="button" class="secondary small" id="w-refresh">Refresh</button>
-                ${this.mode === "wasm" ? `<button type="button" class="secondary small" id="w-export">Export backup</button>` : ""}
+                ${this.mode === "wasm" ? `<button type="button" class="secondary small" id="w-export">Save backup</button>` : ""}
               </div>
             </div>
             <div class="stats">
               <div class="stat">
-                <div class="k">On-Chain Balance</div>
+                <div class="k">Wallet balance</div>
                 <div class="v">${esc(balText)}</div>
               </div>
               <div class="stat">
-                <div class="k">Channel Usable</div>
+                <div class="k">Ready for deals</div>
                 <div class="v">${this.channelSummary.usableLocalCkb.toFixed(2)} CKB</div>
               </div>
               <div class="stat">
-                <div class="k">Held in TLC</div>
+                <div class="k">Locked in deals</div>
                 <div class="v">${(this.channelSummary.offeredTlcCkb + this.channelSummary.receivedTlcCkb).toFixed(2)} CKB</div>
               </div>
               <div class="stat">
-                <div class="k">Peers / Channels</div>
-                <div class="v">${this.peersCount} peers · ${this.channelSummary.readyCount} ready</div>
+                <div class="k">Status</div>
+                <div class="v">${esc(netStatus)}</div>
               </div>
             </div>
             <dl class="facts">
-              <dt>CKB Testnet Address (keys stay on this device)</dt>
+              <dt>Your funding address (keys stay on this device)</dt>
               <dd class="row">
                 <span class="mono" style="flex:1;">${esc(this.ckbAddress ?? "unavailable")}</span>
                 <button type="button" class="secondary small" id="w-copy-addr">Copy</button>
-                <a class="btn secondary small" href="https://faucet.nervos.org" target="_blank" rel="noopener">Pudge Faucet ↗</a>
+                <a class="btn secondary small" href="https://faucet.nervos.org" target="_blank" rel="noopener">Get free testnet CKB ↗</a>
               </dd>
-              <dt>Fiber Node Pubkey</dt>
-              <dd class="mono">${esc(pubkey)}</dd>
-              ${this.peerAddr ? `<dt>Peer Multiaddr</dt><dd class="mono">${esc(this.peerAddr)}</dd>` : ""}
             </dl>
+            <details>
+              <summary>Technical details (${this.mode === "wasm" ? "browser node v0.10.1" : "custom RPC"} · ${this.peersCount} peers)</summary>
+              <dl class="facts" style="border-top:0; padding-top:0.35rem;">
+                <dt>Node pubkey</dt>
+                <dd class="mono">${esc(pubkey)}</dd>
+                ${this.peerAddr ? `<dt>Peer address</dt><dd class="mono">${esc(this.peerAddr)}</dd>` : ""}
+              </dl>
+            </details>
             ${
               isUnfunded
-                ? `<div class="banner warn">Wallet has ${this.onChainCkb.toFixed(0)} CKB on-chain. Both creators and brands need roughly <strong>${RECOMMENDED_WALLET_CKB} testnet CKB</strong> (${AUTO_ACCEPT_CHANNEL_CKB} CKB channel auto-accepted by the <code>bottle</code> relay + change cell + fees). Copy your address above, claim 10,000 testnet CKB from the <a href="https://faucet.nervos.org" target="_blank" rel="noopener">Nervos Pudge Faucet</a>, and click Refresh.</div>`
+                ? `<div class="banner warn" style="margin-top:0.85rem; margin-bottom:0;">Your wallet has ${this.onChainCkb.toFixed(0)} testnet CKB. You need at least ${RECOMMENDED_WALLET_CKB} testnet CKB to activate your payment account (500 CKB deposit plus small network fees). Copy your address above, claim free testnet CKB from the faucet, wait ~30 seconds, and click Refresh.</div>`
                 : ""
             }
             ${
               needsBottleChannel && !isUnfunded
                 ? `<div class="panel subtle" style="margin-top:0.85rem; margin-bottom:0;">
-                    <h4>Open your channel to the testnet relay</h4>
+                    <h4>Activate your payment channel</h4>
                     <p class="hint" style="margin:0 0 0.65rem;">
-                      Browser nodes connect outbound over WSS to <code>bottle.fiber.channel</code>.
-                      It auto-accepts channels of at least ${AUTO_ACCEPT_CHANNEL_CKB} CKB
-                      (${usableAfterReserveCkb(AUTO_ACCEPT_CHANNEL_CKB)} CKB usable after the ${CHANNEL_RESERVE_CKB} CKB reserve).
+                      Move at least ${AUTO_ACCEPT_CHANNEL_CKB} testnet CKB into a payment channel so you can send and receive instant clip payments.
+                      ${CHANNEL_RESERVE_CKB} CKB stays as a network deposit, leaving ${usableAfterReserveCkb(AUTO_ACCEPT_CHANNEL_CKB)} CKB ready for deals.
                     </p>
                     <div class="row">
                       <input id="w-bottle-amt" type="number" value="${AUTO_ACCEPT_CHANNEL_CKB}" min="${AUTO_ACCEPT_CHANNEL_CKB}" step="10" style="max-width:140px;" />
-                      <button type="button" class="small" id="w-open-bottle">Open channel to bottle (~1 min)</button>
+                      <button type="button" class="small" id="w-open-bottle">Activate payment channel (~1 min)</button>
                     </div>
                     <div id="w-bottle-status" class="hint" style="margin-bottom:0;"></div>
                   </div>`
@@ -219,17 +231,17 @@ export class WalletController {
             if (this.onChainCkb !== null && this.onChainCkb < amt + 62) {
               throw new Error(`Wallet not funded: need roughly ${amt + 62} CKB on-chain (${amt} CKB channel + change cell + fees).`);
             }
-            stEl.textContent = "Connecting outbound over WSS to bottle.fiber.channel…";
+            stEl.textContent = "Connecting to the payment network…";
             await this.node.connectPeer(BOTTLE_WSS_ADDR);
-            stEl.textContent = `Opening ${amt} CKB channel to bottle (negotiating funding tx)…`;
+            stEl.textContent = "Step 1 of 3: Setting up your payment channel…";
             await this.node.openChannel({ pubkey: BOTTLE_PUBKEY, fundingAmountCkb: amt, isPublic: false });
-            stEl.textContent = "Funding transaction broadcast — waiting for on-chain confirmation (~1 minute)…";
+            stEl.textContent = "Step 2 of 3: Signing and submitting to the network…";
             const deadline = Date.now() + 240_000;
             while (Date.now() < deadline) {
               const list = await this.node.listChannels({ includeClosed: false });
               const ch = list?.channels?.find((c) => c.pubkey === BOTTLE_PUBKEY) ?? list?.channels?.[0];
               const state = ch?.state?.state_name ?? ch?.state ?? "pending";
-              stEl.textContent = `Channel to bottle: ${state}…`;
+              stEl.textContent = friendlyChannelState(state);
               if (state === "ChannelReady" || state === "CHANNEL_READY") {
                 await this.refreshStatus();
                 return;

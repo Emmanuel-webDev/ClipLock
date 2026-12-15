@@ -38,6 +38,23 @@ export function usableAfterReserveCkb(fundingCkb) {
   return Math.max(0, Number(fundingCkb) - CHANNEL_RESERVE_CKB);
 }
 
+export function friendlyChannelState(state) {
+  const s = String(state || "").toLowerCase();
+  if (s.includes("channelready") || s.includes("channel_ready")) {
+    return "Payment channel active — ready for deals.";
+  }
+  if (s.includes("awaitingtxsignatures")) {
+    return "Step 2 of 3: Signing and submitting to the network…";
+  }
+  if (s.includes("awaitingchannelready")) {
+    return "Step 3 of 3: Waiting for network confirmation (about 1 minute)…";
+  }
+  if (s.includes("collaborating") || s.includes("negotiating")) {
+    return "Step 1 of 3: Setting up your payment channel…";
+  }
+  return "Setting up your payment channel (about 1 minute)…";
+}
+
 export function summarizeChannels(channels = []) {
   let usableLocalCkb = 0;
   let remoteCkb = 0;
