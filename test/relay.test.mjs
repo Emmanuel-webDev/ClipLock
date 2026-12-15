@@ -134,7 +134,14 @@ try {
   assert.equal(r.body.deal.status, "delivered");
   assert.equal(r.body.deal.hasClip, true);
 
-  // 10. Brand can fetch encrypted clip.
+  // 10. Brand approves watermarked preview and can fetch encrypted clip.
+  r = await req(`/relay/deals/${id}/approve`, {
+    method: "POST",
+    body: JSON.stringify({ approved: true }),
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.deal.brandApproved, true);
+
   r = await req(`/relay/deals/${id}/clip`);
   assert.equal(r.status, 200);
   assert.equal(r.body.clip.ciphertext, "BBBB");

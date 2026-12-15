@@ -54,11 +54,18 @@ export class RelayClient {
     return this.request(`/relay/deals/${encodeURIComponent(id)}/clip`);
   }
 
-  deliverClip(id, creatorToken, { fileName, mimeType, iv, ciphertext, posterDataUrl }) {
+  deliverClip(id, creatorToken, { fileName, mimeType, iv, ciphertext, posterDataUrl, previewVideoDataUrl = null }) {
     return this.request(`/relay/deals/${encodeURIComponent(id)}/deliver`, {
       method: "POST",
       headers: { "x-creator-token": creatorToken },
-      body: JSON.stringify({ fileName, mimeType, iv, ciphertext, posterDataUrl }),
+      body: JSON.stringify({ fileName, mimeType, iv, ciphertext, posterDataUrl, previewVideoDataUrl }),
+    });
+  }
+
+  approvePreview(id, { approved = true, feedback = "" } = {}) {
+    return this.request(`/relay/deals/${encodeURIComponent(id)}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ approved, feedback }),
     });
   }
 

@@ -37,6 +37,7 @@ const relay = new RelayClient();
 const wallet = new WalletController();
 const MAX_CLIP_BYTES = 50 * 1024 * 1024;
 const CREATOR_DEALS_KEY = "cliplock-creator-secrets-v2";
+const BRAND_DEALS_KEY = "cliplock-brand-deals-v2";
 
 let cleanupCurrentView = null;
 
@@ -68,6 +69,111 @@ function saveCreatorSecret(dealId, secretObj) {
   const all = loadCreatorSecrets();
   all[dealId] = secretObj;
   localStorage.setItem(CREATOR_DEALS_KEY, JSON.stringify(all));
+}
+
+function loadBrandDeals() {
+  try {
+    return JSON.parse(localStorage.getItem(BRAND_DEALS_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function saveBrandDeal(deal) {
+  if (!deal?.id) return;
+  const all = loadBrandDeals();
+  all[deal.id] = {
+    id: deal.id,
+    brief: deal.brief,
+    priceCkb: deal.priceCkb,
+    status: deal.status,
+    updatedAt: new Date().toISOString(),
+  };
+  localStorage.setItem(BRAND_DEALS_KEY, JSON.stringify(all));
+}
+
+// Render a short (up to 6s), low-res, watermarked WebM preview video right in
+// the browser so the brand can actually play and verify the clip before the
+// creator settles. Falls back to null if MediaRecorder is unavailable.
+function captureWatermarkedPreviewVideo(file) {
+  return new Promise((resolve) => {
+    if (typeof MediaRecorder === "undefined") return resolve(null);
+    const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp8")
+      ? "video/webm;codecs=vp8"
+      : MediaRecorder.isTypeSupported("video/webm")
+        ? "video/webm"
+        : null;
+    if (!mimeType) return resolve(null);
+
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    const url = URL.createObjectURL(file);
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      URL.revokeObjectURL(url);
+      resolve(val);
+    };
+
+    video.addEventListener("error", () => finish(null));
+    video.addEventListener("loadedmetadata", () => {
+      try {
+        const scale = Math.min(1, 480 / (video.videoWidth || 480));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(160, Math.round((video.videoWidth || 480) * scale));
+        canvas.height = Math.max(90, Math.round((video.videoHeight || 270) * scale));
+        const ctx = canvas.getContext("2d");
+        const stream = canvas.captureStream(15);
+        const recorder = new MediaRecorder(stream, {
+          mimeType,
+          videoBitsPerSecond: 350_000,
+        });
+        const chunks = [];
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) chunks.push(e.data);
+        };
+        recorder.onstop = () => {
+          const blob = new Blob(chunks, { type: "video/webm" });
+          if (blob.size === 0 || blob.size > 4_000_000) return finish(null);
+          const reader = new FileReader();
+          reader.onloadend = () => finish(typeof reader.result === "string" ? reader.result : null);
+          reader.onerror = () => finish(null);
+          reader.readAsDataURL(blob);
+        };
+
+        const drawFrame = () => {
+          if (video.paused || video.ended || settled) return;
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          ctx.save();
+          ctx.translate(canvas.width / 2, canvas.height / 2);
+          ctx.rotate(-0.22);
+          ctx.font = `800 ${Math.max(18, canvas.width / 13)}px system-ui, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.fillStyle = "rgba(255,255,255,0.68)";
+          ctx.shadowColor = "rgba(0,0,0,0.85)";
+          ctx.shadowBlur = 8;
+          ctx.fillText("PREVIEW — ClipLock", 0, 0);
+          ctx.restore();
+          requestAnimationFrame(drawFrame);
+        };
+
+        const previewMs = Math.min(6000, Math.max(1500, Math.round((video.duration || 4) * 1000)));
+        recorder.start();
+        video.play().then(() => {
+          drawFrame();
+          setTimeout(() => {
+            video.pause();
+            if (recorder.state !== "inactive") recorder.stop();
+          }, previewMs);
+        }).catch(() => finish(null));
+      } catch {
+        finish(null);
+      }
+    });
+    video.src = url;
+  });
 }
 
 function captureWatermarkedPoster(file) {
@@ -147,9 +253,9 @@ function renderPresenceBanner(deal, myRole) {
   const terminal = deal.status === "unlocked" || deal.status === "cancelled" || deal.status === "expired";
   if (terminal) return "";
   if (!otherOnline) {
-    return `<div class="banner warn"><strong>${otherLabel} browser node appears offline.</strong> Both pages must stay open through lock, settle, and unlock — a closed browser node cannot route or settle Fiber payments. Keep this tab open and ask the ${otherRole} to open their ClipLock tab.</div>`;
+    return `<div class="banner warn"><strong>${otherLabel} is currently offline.</strong> Keep this tab open and ask the ${otherRole} to open their ClipLock tab so the payment can go through.</div>`;
   }
-  return `<div class="banner ok"><strong>${otherLabel} node is online.</strong> Keep both browser tabs open through lock, settle, and unlock.</div>`;
+  return `<div class="banner ok"><strong>${otherLabel} is online.</strong> Keep both tabs open until the deal finishes.</div>`;
 }
 
 export function navigate(path) {
@@ -408,6 +514,15 @@ function renderCreator(dealId = null) {
 
         <div class="panel">
           <h3>Get paid or cancel</h3>
+          ${
+            d.status === "delivered" && d.brandApproved
+              ? `<div class="banner ok">The brand approved your watermarked preview. Click below to release the clean clip and claim your ${esc(d.priceCkb)} CKB.</div>`
+              : d.status === "delivered" && d.brandFeedback
+                ? `<div class="banner warn">Brand requested changes: "${esc(d.brandFeedback)}". You can upload a revised clip above or cancel and refund.</div>`
+                : d.status === "delivered"
+                  ? `<div class="banner warn">Waiting for the brand to review your watermarked preview. Once they approve (or when you are ready), click below to release the clean clip and get paid.</div>`
+                  : ""
+          }
           <p class="hint">
             Releasing the clip pays you ${esc(d.priceCkb)} CKB and unlocks the raw video for the brand at the exact same moment.
           </p>
@@ -443,12 +558,15 @@ function renderCreator(dealId = null) {
       uploadBtn?.addEventListener("click", async () => {
         if (!selectedFile || !secret) return;
         uploadBtn.disabled = true;
-        uploadBtn.textContent = "Encrypting in browser & uploading…";
+        uploadBtn.textContent = "Protecting clip & creating watermarked preview…";
         try {
           const bytes = new Uint8Array(await selectedFile.arrayBuffer());
           const preimageBytes = hexToBytes(secret.preimageHex);
           const { iv, ciphertext } = await encryptFile(preimageBytes, bytes);
-          const posterDataUrl = await captureWatermarkedPoster(selectedFile);
+          const [posterDataUrl, previewVideoDataUrl] = await Promise.all([
+            captureWatermarkedPoster(selectedFile),
+            captureWatermarkedPreviewVideo(selectedFile),
+          ]);
 
           const res = await relay.deliverClip(d.id, secret.creatorToken, {
             fileName: selectedFile.name,
@@ -456,13 +574,14 @@ function renderCreator(dealId = null) {
             iv: bytesToBase64(iv),
             ciphertext: bytesToBase64(ciphertext),
             posterDataUrl,
+            previewVideoDataUrl,
           });
           deal = res.deal;
           renderDealPanel(deal);
         } catch (err) {
           showMsg(formatFiberError(err), "bad");
           uploadBtn.disabled = false;
-          uploadBtn.textContent = "Encrypt & Upload Clip to Deal";
+          uploadBtn.textContent = "Protect & upload raw clip";
         }
       });
 
@@ -518,6 +637,8 @@ function renderCreator(dealId = null) {
       if (
         updated.status !== deal.status ||
         updated.hasClip !== deal.hasClip ||
+        updated.brandApproved !== deal.brandApproved ||
+        updated.brandFeedback !== deal.brandFeedback ||
         updated.presence?.brandOnline !== deal.presence?.brandOnline
       ) {
         deal = updated;
@@ -591,15 +712,31 @@ function renderBrand(dealId = null) {
     }
 
     if (!dealId) {
+      const savedBrandDeals = Object.values(loadBrandDeals()).reverse().slice(0, 5);
       bodyEl.innerHTML = `
         <div class="panel">
-          <h2>Open a Creator's Deal Link</h2>
-          <p class="hint">Paste the full deal URL or the deal ID the creator sent you.</p>
+          <h2>Open a creator's deal link</h2>
+          <p class="hint">Paste the deal link or deal ID the creator sent you.</p>
           <div class="row">
-            <input id="b-deal-input" placeholder="https://…/deal/a1b2c3d4e5f6 or a1b2c3d4e5f6" />
-            <button id="b-open-deal">Open Deal</button>
+            <input id="b-deal-input" placeholder="http://localhost:8000/deal/a1b2c3d4e5f6 or a1b2c3d4e5f6" />
+            <button id="b-open-deal">Open deal</button>
           </div>
         </div>
+        ${
+          savedBrandDeals.length
+            ? `<div class="panel">
+                <h3>Recent deals on this device</h3>
+                <ul class="list-plain">
+                  ${savedBrandDeals
+                    .map(
+                      (s) =>
+                        `<li><a href="/deal/${esc(s.id)}" data-nav>Deal ${esc(s.id)}</a> — ${esc(s.brief || "UGC clip")} (${esc(s.priceCkb)} CKB · ${esc(s.status)})</li>`,
+                    )
+                    .join("")}
+                </ul>
+              </div>`
+            : ""
+        }
       `;
       bodyEl.querySelector("#b-open-deal").addEventListener("click", () => {
         const raw = bodyEl.querySelector("#b-deal-input").value.trim();
@@ -612,6 +749,7 @@ function renderBrand(dealId = null) {
     let deal;
     try {
       deal = (await relay.getDeal(dealId)).deal;
+      saveBrandDeal(deal);
     } catch (err) {
       bodyEl.innerHTML = `<div class="banner bad">${esc(err.message)}</div>`;
       return;
@@ -667,15 +805,33 @@ function renderBrand(dealId = null) {
         }
 
         <div class="panel">
-          <h3>Lock payment &amp; download clip</h3>
+          <h3>Lock payment, review preview &amp; download</h3>
           ${
-            d.posterDataUrl
-              ? `<img class="poster-img" src="${esc(d.posterDataUrl)}" alt="Watermarked preview frame from creator" />`
-              : `<p class="hint">No preview yet. Once you lock payment, the creator uploads the clip and a watermarked preview appears here.</p>`
+            d.previewVideoDataUrl
+              ? `<video class="poster-img" src="${esc(d.previewVideoDataUrl)}" ${d.posterDataUrl ? `poster="${esc(d.posterDataUrl)}"` : ""} controls playsinline></video>`
+              : d.posterDataUrl
+                ? `<img class="poster-img" src="${esc(d.posterDataUrl)}" alt="Watermarked preview frame from creator" />`
+                : `<p class="hint">No preview yet. Once you lock payment, the creator uploads the clip and a watermarked preview appears here for you to review.</p>`
+          }
+          ${
+            d.status === "delivered" && !d.brandApproved
+              ? `<div class="panel subtle" style="margin:0.75rem 0;">
+                  <h4>Review the watermarked preview</h4>
+                  <p class="hint" style="margin:0 0 0.65rem;">
+                    Watch the watermarked preview above. If you are happy with the clip, approve it so the creator can release the clean file and collect payment.
+                  </p>
+                  <div class="row">
+                    <button id="b-approve">Approve preview — ready to release</button>
+                    <button id="b-request-changes" class="secondary">Request changes</button>
+                  </div>
+                </div>`
+              : d.status === "delivered" && d.brandApproved
+                ? `<div class="banner ok">Preview approved. Waiting for the creator to click Release clip &amp; get paid — your clean download will unlock immediately after.</div>`
+                : ""
           }
           <div class="row">
-            <button id="b-pay" ${canPay ? "" : "disabled"}>Lock ${esc(d.priceCkb)} CKB for this deal</button>
-            <button id="b-unlock" class="secondary" ${canUnlock ? "" : "disabled"}>Download raw clip</button>
+            ${d.status === "created" ? `<button id="b-pay" ${canPay ? "" : "disabled"}>Lock ${esc(d.priceCkb)} CKB for this deal</button>` : ""}
+            ${d.status === "settled" || d.status === "unlocked" ? `<button id="b-unlock" ${canUnlock ? "" : "disabled"}>Download raw clip</button>` : ""}
           </div>
           <p class="hint">
             ${
@@ -684,11 +840,11 @@ function renderBrand(dealId = null) {
                 : d.status === "created" && !hasEnoughLiquidity
                   ? "Activate your payment channel above first so you have funds ready."
                   : d.status === "funded"
-                    ? "Payment is locked. Waiting for the creator to upload the clip."
-                    : d.status === "delivered"
-                      ? "Preview received. Waiting for the creator to release the raw clip and claim payment."
-                      : d.status === "settled"
-                        ? "The creator released the clip. Click Download raw clip to unlock and save the unwatermarked video."
+                    ? "Payment is locked. Waiting for the creator to upload the watermarked preview."
+                    : d.status === "settled"
+                      ? "The creator released the clip. Click Download raw clip to save the unwatermarked video."
+                      : d.status === "unlocked"
+                        ? "Deal complete. You can download the raw clip again anytime while this deal is saved."
                         : ""
             }
           </p>
@@ -743,6 +899,33 @@ function renderBrand(dealId = null) {
         } catch (err) {
           showMsg(formatFiberError(err), "bad");
           btn.disabled = false;
+        }
+      });
+
+      bodyEl.querySelector("#b-approve")?.addEventListener("click", async () => {
+        const btn = bodyEl.querySelector("#b-approve");
+        btn.disabled = true;
+        try {
+          const res = await relay.approvePreview(d.id, { approved: true });
+          deal = res.deal;
+          saveBrandDeal(deal);
+          renderDealPanel(deal);
+        } catch (err) {
+          showMsg(formatFiberError(err), "bad");
+          btn.disabled = false;
+        }
+      });
+
+      bodyEl.querySelector("#b-request-changes")?.addEventListener("click", async () => {
+        const note = window.prompt("What should the creator change?", "Please reshoot with brighter lighting");
+        if (!note) return;
+        try {
+          const res = await relay.approvePreview(d.id, { approved: false, feedback: note });
+          deal = res.deal;
+          renderDealPanel(deal);
+          showMsg("Sent your change request to the creator.");
+        } catch (err) {
+          showMsg(formatFiberError(err), "bad");
         }
       });
 
@@ -833,9 +1016,11 @@ function renderBrand(dealId = null) {
       if (
         updated.status !== deal.status ||
         updated.hasClip !== deal.hasClip ||
+        updated.brandApproved !== deal.brandApproved ||
         updated.presence?.creatorOnline !== deal.presence?.creatorOnline
       ) {
         deal = updated;
+        saveBrandDeal(deal);
         renderDealPanel(deal);
       }
     });

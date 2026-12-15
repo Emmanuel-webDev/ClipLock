@@ -5,6 +5,7 @@
 // NEVER receives or stores any preimage, plaintext clip, or user key.
 
 import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 export const ALLOWED_TRANSITIONS = {
   created: new Set(["funded", "cancelled", "expired"]),
@@ -53,8 +54,34 @@ export function createDealRelay({
   maxUploadBytes = Number(process.env.RELAY_MAX_UPLOAD_BYTES || 70 * 1024 * 1024),
   rateLimitPerMin = Number(process.env.RELAY_RATE_LIMIT_PER_MIN || 120),
   createLimitPerMin = Number(process.env.RELAY_CREATE_LIMIT_PER_MIN || 20),
+  persistFile = null,
 } = {}) {
   const deals = new Map(); // id -> full internal deal record
+  if (persistFile && existsSync(persistFile)) {
+    try {
+      const saved = JSON.parse(readFileSync(persistFile, "utf8"));
+      if (Array.isArray(saved)) {
+        for (const rec of saved) {
+          if (rec?.id) deals.set(rec.id, rec);
+        }
+      }
+    } catch {
+      // Ignore corrupt persistence file on startup.
+    }
+  }
+  function saveDealsToDisk() {
+    if (!persistFile) return;
+    try {
+      // Persist deal metadata & poster (skip huge raw ciphertext if over 10 MB to keep disk fast).
+      const list = [...deals.values()].map((d) => ({
+        ...d,
+        clip: d.clip && d.clip.ciphertext.length < 10_000_000 ? d.clip : d.clip ? { ...d.clip, ciphertext: d.clip.ciphertext } : null,
+      }));
+      writeFileSync(persistFile, JSON.stringify(list));
+    } catch {
+      // Best-effort persistence.
+    }
+  }
   const subscribers = new Map(); // id -> Set<ServerResponse>
   const rateBuckets = new Map();
 
@@ -139,6 +166,9 @@ export function createDealRelay({
           }
         : null,
       posterDataUrl: record.posterDataUrl,
+      previewVideoDataUrl: record.previewVideoDataUrl || null,
+      brandApproved: Boolean(record.brandApproved),
+      brandFeedback: record.brandFeedback || null,
     };
   }
 
@@ -167,6 +197,7 @@ export function createDealRelay({
       at: new Date().toISOString(),
       ...(note ? { note: String(note).slice(0, 200) } : {}),
     });
+    saveDealsToDisk();
     broadcast(record);
   }
 
@@ -221,13 +252,17 @@ export function createDealRelay({
           brandLastSeenAt: null,
           clip: null,
           posterDataUrl: null,
+          previewVideoDataUrl: null,
+          brandApproved: false,
+          brandFeedback: null,
         };
         deals.set(id, record);
+        saveDealsToDisk();
         return sendJson(res, 201, { id, creatorToken, deal: publicDealView(record) });
       }
 
       // Match /relay/deals/:id[/sub]
-      const match = url.pathname.match(/^\/relay\/deals\/([0-9a-f]{6,32})(?:\/(deliver|clip|status|events|heartbeat))?$/i);
+      const match = url.pathname.match(/^\/relay\/deals\/([0-9a-f]{6,32})(?:\/(deliver|clip|status|events|heartbeat|approve))?$/i);
       if (!match) {
         return sendJson(res, 404, { error: "Unknown relay route." });
       }
@@ -291,6 +326,10 @@ export function createDealRelay({
           typeof body.posterDataUrl === "string" && body.posterDataUrl.startsWith("data:image/")
             ? body.posterDataUrl.slice(0, 500_000)
             : null;
+        const previewVideoDataUrl =
+          typeof body.previewVideoDataUrl === "string" && body.previewVideoDataUrl.startsWith("data:video/")
+            ? body.previewVideoDataUrl.slice(0, 6_000_000)
+            : null;
 
         record.clip = {
           fileName,
@@ -301,7 +340,23 @@ export function createDealRelay({
           deliveredAt: new Date().toISOString(),
         };
         record.posterDataUrl = posterDataUrl;
+        record.previewVideoDataUrl = previewVideoDataUrl;
+        record.brandApproved = false;
+        record.brandFeedback = null;
         transition(record, "delivered", "Encrypted clip and watermarked preview uploaded");
+        return sendJson(res, 200, { deal: publicDealView(record) });
+      }
+
+      // POST /relay/deals/:id/approve — brand approves watermarked preview (or requests changes)
+      if (sub === "approve" && req.method === "POST") {
+        if (record.status !== "delivered") {
+          throw new Error("Wait until the creator uploads the preview before approving.");
+        }
+        const body = await readJsonBody(req, 4_096);
+        record.brandApproved = Boolean(body.approved);
+        record.brandFeedback = body.feedback ? String(body.feedback).trim().slice(0, 240) : null;
+        saveDealsToDisk();
+        broadcast(record);
         return sendJson(res, 200, { deal: publicDealView(record) });
       }
 

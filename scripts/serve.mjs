@@ -34,7 +34,9 @@ const ISOLATION_HEADERS = {
   "cross-origin-embedder-policy": "require-corp",
 };
 
-const handleRelay = createDealRelay();
+const handleRelay = createDealRelay({
+  persistFile: process.env.RELAY_DATA_FILE || join(projectRoot, "relay-data.json"),
+});
 
 const deals = new Map(); // sandbox /api/* deals: paymentHashHex -> { invoiceAddress, amountCkb, createdAt }
 const rateBuckets = new Map(); // key -> { count, resetAt }
