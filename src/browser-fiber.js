@@ -87,7 +87,8 @@ export class BrowserFiberNode {
     const doc = parseDocument(rawConfig, { schema: "failsafe" });
     doc.setIn(["fiber", "listening_addr"], "/ip4/127.0.0.1/tcp/8228");
     doc.setIn(["fiber", "bootnode_addrs"], TESTNET_WSS_BOOTNODES);
-    doc.setIn(["fiber", "announce_listening_addr"], false);
+    // yaml's failsafe schema only tags strings/seqs/maps, so pass "false" as a string.
+    doc.setIn(["fiber", "announce_listening_addr"], "false");
 
     await fiber.start(
       doc.toString({ lineWidth: 0 }),
