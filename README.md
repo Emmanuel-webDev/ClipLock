@@ -20,6 +20,10 @@ If a deal is called off before settlement, the creator cancels the invoice (`can
 
 ## Screenshots (live Fiber testnet v0.10.1)
 
+Landing page with role choice:
+
+![ClipLock landing page](docs/screenshots/landing.png)
+
 Creator sees funds locked (`Received`) before uploading the raw clip:
 
 ![Creator view with 10 CKB locked in Fiber](docs/screenshots/creator-funds-locked.png)
