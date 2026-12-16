@@ -18,6 +18,20 @@ Creator and brand use separate views on their own devices.
 
 If a deal is called off before settlement, the creator cancels the invoice (`cancel_invoice`) and held funds return to the brand.
 
+## Screenshots (live Fiber testnet v0.10.1)
+
+Creator sees funds locked (`Received`) before uploading the raw clip:
+
+![Creator view with 10 CKB locked in Fiber](docs/screenshots/creator-funds-locked.png)
+
+Brand plays the watermarked preview and approves it before settlement:
+
+![Brand view showing playable watermarked preview](docs/screenshots/brand-watermarked-preview.png)
+
+After settlement, the brand's node receives the preimage, verifies its hash, and unlocks the clean raw clip:
+
+![Brand view after unlock and raw clip download](docs/screenshots/brand-unlocked.png)
+
 ## How to run it
 
 Requires Node.js 20 LTS or newer. Tested from a fresh clone:
