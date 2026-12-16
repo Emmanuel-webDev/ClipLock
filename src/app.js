@@ -1234,7 +1234,21 @@ function renderSandbox() {
     }
   });
 
-  log(devMock ? "Sandbox ready (DEV MOCK mode)." : "Sandbox ready — connected to server's custodial FNN v0.10.1 testnet nodes.");
+  log(devMock ? "Sandbox ready (DEV MOCK mode)." : "Checking sandbox node status…");
+  if (!devMock) {
+    fetch("/healthz")
+      .then((r) => r.json())
+      .then((h) => {
+        if (h.sandbox === "ready") {
+          log("Sandbox ready — connected to server's custodial FNN v0.10.1 testnet nodes.");
+        } else if (h.sandbox === "warming") {
+          log("Sandbox nodes are warming up (cold start takes 1–2 minutes). Refresh shortly, or use Creator and Brand above right away.");
+        } else {
+          log("Hosted sandbox is disabled on this free-tier server. Use Creator and Brand in the top nav (non-custodial browser wallets) or run the sandbox locally via README.");
+        }
+      })
+      .catch(() => log("Could not check sandbox status."));
+  }
 }
 
 // ---------------------------------------------------------------------------

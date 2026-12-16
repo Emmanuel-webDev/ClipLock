@@ -66,6 +66,7 @@ const server = spawn(process.execPath, ["scripts/serve.mjs"], {
     ...process.env,
     PORT: String(port),
     HOST: "0.0.0.0",
+    SANDBOX_ENABLED: "1",
     CREATOR_RPC: `http://127.0.0.1:${creator.address().port}`,
     BRAND_RPC: `http://127.0.0.1:${brand.address().port}`,
   },
@@ -94,6 +95,13 @@ try {
 
   const hash = "ab".repeat(32);
   const preimage = "cd".repeat(32);
+
+  // /healthz returns 200 with relay + sandbox state and is excluded from rate limits.
+  const hz = await api("/healthz");
+  assert.equal(hz.status, 200);
+  assert.equal(hz.body.ok, true);
+  assert.equal(hz.body.relay, "up");
+  assert.equal(hz.body.sandbox, "ready");
 
   // Amount cap is enforced.
   let r = await api("/api/invoice", {

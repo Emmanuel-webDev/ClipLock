@@ -18,9 +18,12 @@ const staticRoot =
   process.env.SERVE_ROOT || (existsSync(join(distDir, "index.html")) ? distDir : projectRoot);
 
 const port = Number(process.env.PORT || 8000);
-const host = process.env.HOST || "127.0.0.1";
+const host = process.env.HOST || (process.env.RENDER ? "0.0.0.0" : "127.0.0.1");
 const creatorRpc = process.env.CREATOR_RPC || "http://127.0.0.1:8227";
 const brandRpc = process.env.BRAND_RPC || "http://127.0.0.1:8237";
+const sandboxEnabled =
+  process.env.SANDBOX_ENABLED === "1" ||
+  (process.env.SANDBOX_ENABLED !== "0" && (host === "127.0.0.1" || host === "localhost"));
 const rawProxyEnabled =
   process.env.ALLOW_RAW_RPC_PROXY === "1" ||
   ((host === "127.0.0.1" || host === "localhost") && process.env.ALLOW_RAW_RPC_PROXY !== "0");
@@ -59,8 +62,10 @@ function checkRateLimit(bucketKey, limit, windowMs = 60_000) {
 }
 
 let rpcId = 0;
-async function fnn(endpoint, method, params) {
+async function fnn(endpoint, method, params, { timeoutMs = 15_000 } = {}) {
   let response;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     response = await fetch(endpoint, {
       method: "POST",
@@ -71,16 +76,32 @@ async function fnn(endpoint, method, params) {
         method,
         ...(params === undefined ? {} : { params: [params] }),
       }),
+      signal: controller.signal,
     });
   } catch (err) {
     throw new Error(
       `${method}: cannot reach Fiber node at ${endpoint} (${err.cause?.message ?? err.message}). Is FNN v0.10.1 running?`,
     );
+  } finally {
+    clearTimeout(timer);
   }
   const body = await response.json().catch(() => null);
   if (!body) throw new Error(`${method}: node returned a non-JSON response`);
   if (body.error) throw new Error(`${method}: ${body.error.message ?? JSON.stringify(body.error)}`);
   return body.result;
+}
+
+async function getSandboxState() {
+  if (!sandboxEnabled) return "disabled";
+  try {
+    await Promise.all([
+      fnn(creatorRpc, "node_info", undefined, { timeoutMs: 1_500 }),
+      fnn(brandRpc, "node_info", undefined, { timeoutMs: 1_500 }),
+    ]);
+    return "ready";
+  } catch {
+    return "warming";
+  }
 }
 
 function sendJson(res, status, value) {
@@ -248,6 +269,10 @@ const SPA_ROUTES = [/^\/$/, /^\/creator(\/[^/]+)?$/, /^\/brand$/, /^\/deal\/[^/]
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
+  if (url.pathname === "/healthz" && req.method === "GET") {
+    const sandbox = await getSandboxState();
+    return sendJson(res, 200, { ok: true, relay: "up", sandbox });
+  }
   if (url.pathname.startsWith("/relay/")) return handleRelay(req, res, url);
   if (url.pathname.startsWith("/api/")) return handleApi(req, res, url);
   if (url.pathname === "/rpc/creator" || url.pathname === "/rpc/brand") {

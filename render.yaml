@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: cliplock
+    runtime: node
+    plan: free
+    branch: main
+    healthCheckPath: /healthz
+    buildCommand: npm install && npm run build
+    startCommand: node scripts/serve.mjs
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: SANDBOX_ENABLED
+        value: "0"
+      - key: RELAY_DATA_FILE
+        value: /tmp/relay-data.json
