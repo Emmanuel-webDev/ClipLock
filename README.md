@@ -76,10 +76,17 @@ Testnet-only or sandbox:
 
 ## Known limitations
 
+- Creator channel collateral and stay-online requirement: both sides fund a Fiber channel today. The brand locks the payment, which is the product, but the creator also funds a channel of at least 500 testnet CKB (about 562 CKB on-chain with change cell and fees, and 100 CKB held as channel reserve per side) to have receiving capacity through `bottle`. A creator should not need capital locked up to get paid. Both sides also need to stay online to settle, because browser nodes cannot receive while the tab is closed. With timezone differences between creators and brands, that is real friction.
 - Lockup if a creator disappears: if a creator neither settles nor cancels a held invoice, brand funds stay locked until invoice and TLC expiry (hours, not minutes). Cancel and future creator reputation address this; timeouts are not instant.
-- Preview trust: payment guarantees the decryption key, not that the raw clip matches the brief's quality. Today the brand gets a watermarked poster frame. Server-side low-resolution watermarked video previews are on the roadmap.
-- Channel funding and stay-online friction: browser nodes cannot accept inbound connections, so both sides open their own channel to `bottle`. Public relays auto-accept at 500 CKB, which requires roughly 562 testnet CKB on-chain per user (500 CKB channel, change cell, and fees), and Fiber locks a 100 CKB reserve per side. Both browser tabs must stay open through lock, settle, and unlock; a closed tab is offline.
-- Pricing currency: prices are testnet CKB. Production UGC needs stablecoin (RUSD/UDT) channels and automated creator inbound liquidity, both left on the roadmap.
+- Preview trust: payment guarantees the decryption key, not that the raw clip matches the brief's quality. Today the brand reviews a short in-browser watermarked WebM preview and poster frame. Server-side low-resolution watermarked video previews are on the roadmap.
+- Pricing currency: prices are testnet CKB. Production UGC needs stablecoin (RUSD/UDT) channels.
+
+## What's next
+
+1. LSP inbound liquidity, so a liquidity provider opens the channel toward the creator and the creator receives with no collateral. Fiber supports LSPs; there was no shared public LSP for this hackathon, so this build funds channels directly.
+2. Approval notifications and an agreed settle window per deal, so neither side has to watch the tab. Hold invoice expiry is hours-scale, which leaves room for timezone gaps.
+3. Optional always-on creator node on a small server for creators who want settlement any time, with keys still theirs. A delegated settler service is possible but adds trust, so it stays out of the default flow.
+4. Stablecoin (RUSD/UDT) channels and server-side watermarked video transcoding.
 
 ## Prior work
 
