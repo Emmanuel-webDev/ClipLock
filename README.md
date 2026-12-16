@@ -71,7 +71,7 @@ Real in Creator (`/creator`) and Brand (`/brand`, `/deal/:id`) views:
 
 Testnet-only or sandbox:
 - Everything runs on Nervos Fiber testnet (`Fibt`). Testnet CKB has no real-world value.
-- `/sandbox` is a separate route backed by two custodial pre-funded testnet FNN v0.10.1 nodes on the server (`/api/*`, 50 CKB cap, rate-limited). It exists so judges can test a real testnet hold invoice in two minutes without funding wallets.
+- `/sandbox` is a separate route backed by two custodial pre-funded testnet FNN v0.10.1 nodes (`/api/*`, 50 CKB cap, rate-limited). On the hosted Render free tier (`https://cliplock.onrender.com`), `/sandbox` is disabled because two FNN daemons do not fit reliably in 0.1 CPU / 512 MB RAM with an ephemeral disk. Use the non-custodial `/creator` and `/brand` browser wallets on the hosted link, or run `/sandbox` locally by following [SETUP.md](SETUP.md).
 - An offline mock mode exists only behind `/sandbox?dev=1` and moves no value.
 
 ## Known limitations
