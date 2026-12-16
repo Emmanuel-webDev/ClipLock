@@ -756,7 +756,7 @@ function renderBrand(dealId = null) {
           <h2>Open a creator's deal link</h2>
           <p class="hint">Paste the deal link or deal ID the creator sent you.</p>
           <div class="row">
-            <input id="b-deal-input" placeholder="http://localhost:8000/deal/a1b2c3d4e5f6 or a1b2c3d4e5f6" />
+            <input id="b-deal-input" placeholder="${esc(window.location.origin)}/deal/a1b2c3d4e5f6 or a1b2c3d4e5f6" />
             <button id="b-open-deal">Open deal</button>
           </div>
         </div>
