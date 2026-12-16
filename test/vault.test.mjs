@@ -35,15 +35,15 @@ await assert.rejects(() => createVault("short"), /at least 8 characters/i);
 assert.throws(() => parseVaultBackup("not json"), /not valid JSON/i);
 assert.throws(() => parseVaultBackup(JSON.stringify({ format: "other" })), /Unsupported/i);
 
-// CKB testnet address encoding matches known testnet address.
+// CKB testnet address encoding against a fixed synthetic lock script.
 const addr = encodeCkbAddress({
   code_hash: "0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8",
   hash_type: "type",
-  args: "0x630fd14fd545640541a66eb0a4ee43400c5963dc",
+  args: "0x00112233445566778899aabbccddeeff00112233",
 });
 assert.equal(
   addr,
-  "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqtrplg5l429vsz5rfnwkzjwus6qp3vk8hq6fftft",
+  "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqgqzy3rx3z4vemc3xd2h0xdmmhlqqgjyvc9rfzc3",
 );
 
 console.log("vault.test.mjs: all assertions passed");

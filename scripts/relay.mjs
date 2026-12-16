@@ -72,12 +72,7 @@ export function createDealRelay({
   function saveDealsToDisk() {
     if (!persistFile) return;
     try {
-      // Persist deal metadata & poster (skip huge raw ciphertext if over 10 MB to keep disk fast).
-      const list = [...deals.values()].map((d) => ({
-        ...d,
-        clip: d.clip && d.clip.ciphertext.length < 10_000_000 ? d.clip : d.clip ? { ...d.clip, ciphertext: d.clip.ciphertext } : null,
-      }));
-      writeFileSync(persistFile, JSON.stringify(list));
+      writeFileSync(persistFile, JSON.stringify([...deals.values()]));
     } catch {
       // Best-effort persistence.
     }
