@@ -8,6 +8,17 @@ Live demo (testnet): https://cliplock.onrender.com (demo video: https://youtu.be
 
 I built ClipLock from my own experience as a creator in Africa working with international brands, where standard payment gateways rarely serve creators well. I have had deals agreed with brands over chat, with nothing protecting either side once the work started — you begin shooting, and two days in the brand goes quiet before anything is paid. ClipLock puts clear rules in place for both sides: creators see payment locked before they deliver, and brands get the decryption key for the raw file at the same moment the creator gets paid.
 
+## Proof it works
+
+| Run | What happened | Result |
+| --- | --- | --- |
+| Live site, two browser profiles via `bottle` | 10 CKB deal (`6aca0cdd0791`): lock, preview, approve, settle, decrypt, download | Creator 400 -> 410 CKB, brand 400 -> 389.95 CKB (0.05 routing fee) |
+| Local, two browser profiles via `bottle` | Same 10 CKB flow (`ed202ad7c795`), gossip routing failed, trampoline fallback worked | Creator 400 -> 410 CKB, brand 400 -> 389.95 CKB |
+| Cancel path | 5 CKB hold invoice (`0cc01ec41a1d`) cancelled before settlement | Brand refunded in full, balances unchanged |
+
+- Payment hash (live run): `0x9cbc24888492b8e739cb27a0fb2ed3412441f4b975c826c25852560ec0718a67`
+- All runs on Fiber testnet (`Fibt`), FNN / `fiber-js` v0.10.1, each side on its own browser wallet. Nothing mocked in these runs.
+
 ## How the hold invoice flow works
 
 Creator and brand use separate views on their own devices.
