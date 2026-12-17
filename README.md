@@ -77,7 +77,7 @@ Real in Creator (`/creator`) and Brand (`/brand`, `/deal/:id`) views:
 - Local key generation, password encryption, and encrypted `.cliplock-wallet.json` backup and restore
 - In-browser Fiber v0.10.1 WASM node connected outbound over WSS to `bottle.fiber.channel`
 - Hold invoice creation (`hash_algorithm: sha256`, currency `Fibt`), payment locking (`Received`), settlement (`Paid`), cancel and refund, and `get_payment` preimage reveal
-- In-browser AES-GCM encryption, preimage hash check before decryption, and canvas-burned watermarked poster
+- In-browser AES-GCM encryption, preimage hash check before decryption, playable in-browser watermarked WebM preview (up to 6s) plus poster frame, and brand preview approval step
 - Thin deal relay (`/relay/*`) with preimage rejection, upload size cap, status transitions, live SSE updates, and rate limiting
 
 Testnet-only or sandbox:
