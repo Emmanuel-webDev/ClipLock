@@ -246,10 +246,8 @@ export async function waitForInvoiceState(
   }
 }
 
-// Client for the restricted demo API in scripts/serve.mjs (hosted-judge
-// path). The server holds two pre-funded testnet nodes and only exposes
-// the ClipLock flow; raw FNN RPC stays on its localhost. Demo accounts
-// are custodial testnet accounts — disclosed in the UI and README.
+// Client for the restricted local sandbox API in scripts/serve.mjs.
+// Raw FNN RPC stays on localhost; see SETUP.md to run local sandbox nodes.
 export class DemoApi {
   constructor(base = "") {
     this.base = base.replace(/\/$/, "");

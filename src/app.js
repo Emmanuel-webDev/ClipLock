@@ -1,4 +1,4 @@
-// ClipLock production SPA: separate Creator, Brand, and Judges' Sandbox views.
+// ClipLock SPA: separate Creator and Brand views (plus local-only /sandbox).
 
 import {
   generatePreimage,
@@ -340,9 +340,9 @@ function renderLanding() {
     </section>
 
     <section class="panel subtle">
-      <h3>Evaluating for the hackathon?</h3>
+      <h3>How to try it live</h3>
       <p class="hint" style="margin-bottom:0;">
-        Open the <a href="/sandbox" data-nav>Judges' sandbox</a> to test a real Fiber testnet hold invoice in two minutes using pre-funded custodial testnet accounts on the server.
+        Open <a href="/creator" data-nav>Creator</a> in one browser profile and <a href="/brand" data-nav>Brand</a> in a second profile, claim free testnet CKB from the faucet, and run a real Fiber hold invoice end to end. A local two-node sandbox is also available by following SETUP.md in the repo.
       </p>
     </section>
   `;
@@ -842,7 +842,8 @@ function renderBrand(dealId = null) {
             ? `<div class="panel">
                 <h3>Activate your payment channel</h3>
                 <p class="hint">
-                  Move at least ${AUTO_ACCEPT_CHANNEL_CKB} testnet CKB from your wallet into a payment channel (about 1 minute; keep ~${RECOMMENDED_WALLET_CKB} CKB in your wallet for the deposit and fees).
+                  Move at least ${AUTO_ACCEPT_CHANNEL_CKB} testnet CKB from your wallet into a payment channel (about 1 minute; keep ~${RECOMMENDED_WALLET_CKB} testnet CKB in your wallet).
+                  Most of this is channel collateral for sending and receiving capacity, not the deal price, and it is free testnet CKB from the faucet.
                   ${CHANNEL_RESERVE_CKB} CKB stays as a network deposit, leaving ${usableAfterReserveCkb(recFund)} CKB ready for deals.
                 </p>
                 <div class="row">
@@ -1091,16 +1092,14 @@ function renderBrand(dealId = null) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. JUDGES' SANDBOX (/sandbox) — custodial testnet accounts for 2-min eval
+// 4. LOCAL SANDBOX (/sandbox) — local-only via SETUP.md
 // ---------------------------------------------------------------------------
 function renderSandbox() {
   const devMock = new URLSearchParams(window.location.search).get("dev") === "1";
   appEl.innerHTML = `
     <div class="banner warn">
-      <strong>Judges' Sandbox (/sandbox)</strong> — This route uses pre-funded <strong>custodial testnet accounts</strong>
-      running on the server's two FNN v0.10.1 nodes so judges can test a real Fiber testnet hold invoice in 2 minutes
-      without setting up wallets. For the real non-custodial two-device product, use
-      <a href="/creator" data-nav>Creator</a> and <a href="/brand" data-nav>Brand</a>.
+      <strong>Local Sandbox (/sandbox)</strong> — This route is for local setups running two FNN v0.10.1 nodes via <code>SETUP.md</code> and is disabled on the hosted free tier.
+      To test live right now, use <a href="/creator" data-nav>Creator</a> and <a href="/brand" data-nav>Brand</a> in the top nav with browser wallets.
       ${devMock ? "<br/><strong>DEV ONLY (?dev=1):</strong> Simulated mock mode active — no Fiber payment happens." : ""}
     </div>
 
@@ -1240,11 +1239,11 @@ function renderSandbox() {
       .then((r) => r.json())
       .then((h) => {
         if (h.sandbox === "ready") {
-          log("Sandbox ready — connected to server's custodial FNN v0.10.1 testnet nodes.");
+          log("Sandbox ready — connected to local FNN v0.10.1 testnet nodes.");
         } else if (h.sandbox === "warming") {
-          log("Sandbox nodes are warming up (cold start takes 1–2 minutes). Refresh shortly, or use Creator and Brand above right away.");
+          log("Local sandbox nodes are warming up. Refresh shortly, or use Creator and Brand above right away.");
         } else {
-          log("Hosted sandbox is disabled on this free-tier server. Use Creator and Brand in the top nav (non-custodial browser wallets) or run the sandbox locally via README.");
+          log("Hosted sandbox is disabled on this free-tier server. Use Creator and Brand in the top nav with browser wallets, or run the local sandbox via SETUP.md.");
         }
       })
       .catch(() => log("Could not check sandbox status."));

@@ -189,7 +189,7 @@ export class WalletController {
             </details>
             ${
               isUnfunded
-                ? `<div class="banner warn" style="margin-top:0.85rem; margin-bottom:0;">Your wallet has ${this.onChainCkb.toFixed(0)} testnet CKB. You need at least ${RECOMMENDED_WALLET_CKB} testnet CKB to activate your payment account (500 CKB deposit plus small network fees). Copy your address above, claim free testnet CKB from the faucet, wait ~30 seconds, and click Refresh.</div>`
+                ? `<div class="banner warn" style="margin-top:0.85rem; margin-bottom:0;">Your wallet has ${this.onChainCkb.toFixed(0)} testnet CKB. You need at least ${RECOMMENDED_WALLET_CKB} testnet CKB to activate your payment channel — most of this is channel collateral for receiving capacity, not the deal price, and it is free testnet CKB from the faucet. Copy your address above, claim free testnet CKB from the faucet, wait ~30 seconds, and click Refresh.</div>`
                 : ""
             }
             ${
@@ -198,7 +198,7 @@ export class WalletController {
                     <h4>Activate your payment channel</h4>
                     <p class="hint" style="margin:0 0 0.65rem;">
                       Move at least ${AUTO_ACCEPT_CHANNEL_CKB} testnet CKB into a payment channel so you can send and receive instant clip payments.
-                      ${CHANNEL_RESERVE_CKB} CKB stays as a network deposit, leaving ${usableAfterReserveCkb(AUTO_ACCEPT_CHANNEL_CKB)} CKB ready for deals.
+                      Most of this is channel collateral for receiving capacity, not the deal price — and it is free testnet CKB from the faucet (${CHANNEL_RESERVE_CKB} CKB stays as a network deposit, leaving ${usableAfterReserveCkb(AUTO_ACCEPT_CHANNEL_CKB)} CKB ready for deals).
                     </p>
                     <div class="row">
                       <input id="w-bottle-amt" type="number" value="${AUTO_ACCEPT_CHANNEL_CKB}" min="${AUTO_ACCEPT_CHANNEL_CKB}" step="10" style="max-width:140px;" />
